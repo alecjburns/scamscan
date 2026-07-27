@@ -91,6 +91,15 @@ function memoryDailyCap(now: Date): boolean {
 async function redisWindowLimited(key: string, max: number): Promise<boolean> {
   const n = Number(await redisCmd("INCR", key));
   if (n === 1) await redisCmd("PEXPIRE", key, WINDOW_MS);
+  else if (n > max) {
+    // Self-heal: if a past PEXPIRE call failed, the key has no TTL and would
+    // block every request forever. PTTL of -1 means "exists with no expiry".
+    const ttl = Number(await redisCmd("PTTL", key));
+    if (ttl === -1) {
+      await redisCmd("DEL", key);
+      return false;
+    }
+  }
   return n > max;
 }
 
@@ -254,8 +263,23 @@ export function recordFeedback(useful: "up" | "down") {
   stats.feedback[useful]++;
 }
 
+/** Live Redis diagnostics for the stats endpoint — shows exactly why scans
+ * would be failing closed (bad credentials, stuck counter, etc.). */
+async function redisHealth(): Promise<Record<string, unknown>> {
+  if (!usingDurableLimits) return { configured: false };
+  try {
+    const pong = await redisCmd("PING");
+    const globalCount = Number((await redisCmd("GET", "scamscan:global")) ?? 0);
+    const globalTtlMs = Number(await redisCmd("PTTL", "scamscan:global"));
+    return { configured: true, ok: pong === "PONG", globalCount, globalTtlMs };
+  } catch (err) {
+    return { configured: true, ok: false, error: String(err).slice(0, 300) };
+  }
+}
+
 export async function getStats() {
   return {
+    redis: await redisHealth(),
     durable: await getDurableStats(),
     startedAt: stats.startedAt,
     scans: stats.scans,
