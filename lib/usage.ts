@@ -93,12 +93,10 @@ async function redisWindowLimited(key: string, max: number): Promise<boolean> {
   if (n === 1) await redisCmd("PEXPIRE", key, WINDOW_MS);
   else if (n > max) {
     // Self-heal: if a past PEXPIRE call failed, the key has no TTL and would
-    // block every request forever. PTTL of -1 means "exists with no expiry".
+    // block forever. Re-arm the expiry but still reject this request —
+    // never reset-and-allow, or a sustained flood would sail through.
     const ttl = Number(await redisCmd("PTTL", key));
-    if (ttl === -1) {
-      await redisCmd("DEL", key);
-      return false;
-    }
+    if (ttl === -1) await redisCmd("PEXPIRE", key, WINDOW_MS);
   }
   return n > max;
 }
@@ -271,7 +269,21 @@ async function redisHealth(): Promise<Record<string, unknown>> {
     const pong = await redisCmd("PING");
     const globalCount = Number((await redisCmd("GET", "scamscan:global")) ?? 0);
     const globalTtlMs = Number(await redisCmd("PTTL", "scamscan:global"));
-    return { configured: true, ok: pong === "PONG", globalCount, globalTtlMs };
+    // Exercise the exact INCR/PEXPIRE/PTTL sequence the rate limiter uses.
+    // Healthy: n1=1, pexpire=1, ttlMs≈60000, n2=2.
+    const k = `scamscan:diag:${Date.now()}`;
+    const n1 = Number(await redisCmd("INCR", k));
+    const pexpire = Number(await redisCmd("PEXPIRE", k, WINDOW_MS));
+    const ttlMs = Number(await redisCmd("PTTL", k));
+    const n2 = Number(await redisCmd("INCR", k));
+    await redisCmd("DEL", k);
+    return {
+      configured: true,
+      ok: pong === "PONG",
+      globalCount,
+      globalTtlMs,
+      windowTest: { n1, pexpire, ttlMs, n2 },
+    };
   } catch (err) {
     return { configured: true, ok: false, error: String(err).slice(0, 300) };
   }

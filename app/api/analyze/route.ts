@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
@@ -93,10 +94,15 @@ export async function POST(req: NextRequest) {
 
   // Rate-limit only after validation so junk POSTs don't burn the budget.
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  // Anonymous client-bucket fingerprint for limiter debugging (never the IP).
+  const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 8);
   const limited = await checkLimits(ip);
   if (limited) {
     recordRejection(limited);
-    return NextResponse.json({ error: LIMIT_MESSAGES[limited] }, { status: 429 });
+    return NextResponse.json(
+      { error: LIMIT_MESSAGES[limited] },
+      { status: 429, headers: { "x-scamscan-bucket": ipHash } }
+    );
   }
 
   let signals: Signals = { classifierFailed: true };
@@ -201,6 +207,7 @@ export async function POST(req: NextRequest) {
       confidence: report.confidence,
       linkedin: report.is_linkedin,
       source: enriched.contactSource ?? null,
+      ipHash,
       image: Boolean(image),
       classifierUsed,
       classifierFailed,
@@ -217,5 +224,8 @@ export async function POST(req: NextRequest) {
     /* sharing is optional */
   }
 
-  return NextResponse.json({ ...report, share_token });
+  return NextResponse.json(
+    { ...report, share_token },
+    { headers: { "x-scamscan-bucket": ipHash } }
+  );
 }
