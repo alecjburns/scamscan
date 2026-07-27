@@ -56,6 +56,9 @@ function buildCopyText(report: Report): string {
   if (report.findings.concerning.length) {
     lines.push("", "Concerns:", ...report.findings.concerning.map((f) => `• ${f.explanation}`));
   }
+  if (report.predicted_next) {
+    lines.push("", `Their likely next move: ${report.predicted_next}`);
+  }
   lines.push("", "This is an aid, not proof a role is real or that a person is a scammer.");
   return lines.join("\n");
 }
@@ -103,12 +106,19 @@ function GuidanceLists({ report }: { report: Report }) {
   );
 }
 
-export default function ResultCard({ report }: { report: Report }) {
+export default function ResultCard({
+  report,
+  shareToken,
+}: {
+  report: Report;
+  shareToken?: string;
+}) {
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const [feedbackNote, setFeedbackNote] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const sparseFindings =
     report.findings.concerning.length === 0 &&
@@ -127,6 +137,26 @@ export default function ResultCard({ report }: { report: Report }) {
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       /* ignore */
+    }
+  }
+
+  async function copyShareLink() {
+    if (!shareToken) return;
+    const url = `${window.location.origin}/r/${shareToken}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: "ScamScan result",
+          text: `ScamScan result: ${riskLabel(report.risk_level)}`,
+          url,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      /* user cancelled share sheet, or clipboard denied */
     }
   }
 
@@ -160,13 +190,24 @@ export default function ResultCard({ report }: { report: Report }) {
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <RiskBadge level={report.risk_level} />
-        <button
-          type="button"
-          onClick={copySummary}
-          className="min-h-10 shrink-0 rounded-[var(--radius-input)] border border-line px-3 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent-ink sm:min-h-0 sm:py-1.5"
-        >
-          {copied ? "Copied" : "Copy summary"}
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <button
+            type="button"
+            onClick={copySummary}
+            className="min-h-10 rounded-[var(--radius-input)] border border-line px-3 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent-ink sm:min-h-0 sm:py-1.5"
+          >
+            {copied ? "Copied" : "Copy summary"}
+          </button>
+          {shareToken && (
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="min-h-10 rounded-[var(--radius-input)] border border-line px-3 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent-ink sm:min-h-0 sm:py-1.5"
+            >
+              {linkCopied ? "Link copied" : "Share result"}
+            </button>
+          )}
+        </div>
       </div>
       <p className="mt-3 text-sm text-muted">{CONFIDENCE_COPY[report.confidence]}</p>
       {report.classifier_failed && (
@@ -214,6 +255,15 @@ export default function ResultCard({ report }: { report: Report }) {
           </section>
         )}
       </div>
+
+      {report.predicted_next && (
+        <div className="mt-6 rounded-[var(--radius-input)] border border-dashed border-line bg-bg px-3.5 py-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-accent-ink">
+            Their likely next move
+          </p>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-ink">{report.predicted_next}</p>
+        </div>
+      )}
 
       <GuidanceLists report={report} />
 

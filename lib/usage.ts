@@ -142,6 +142,86 @@ export function globalLimited(now = Date.now()): boolean {
   return memoryGlobalLimited(now);
 }
 
+// --- durable counters (Upstash) ---
+// Aggregate counts only — never message content, never IPs.
+
+const day = () => new Date().toISOString().slice(0, 10);
+const DAY_KEY_TTL_S = 40 * 86_400;
+
+async function bumpKey(key: string, ttlS?: number): Promise<void> {
+  const n = Number(await redisCmd("INCR", key));
+  if (n === 1 && ttlS) await redisCmd("EXPIRE", key, ttlS);
+}
+
+/** Persist scan counters across deploys/instances. Call from `after()` —
+ * failures are logged and swallowed, never user-visible. */
+export async function bumpDurableScan(r: {
+  riskLevel: string;
+  classifierFailed: boolean;
+  imageUsed: boolean;
+}): Promise<void> {
+  if (!usingDurableLimits) return;
+  const d = day();
+  try {
+    await bumpKey("scamscan:stats:total");
+    await bumpKey(`scamscan:stats:${d}:scans`, DAY_KEY_TTL_S);
+    await bumpKey(`scamscan:stats:${d}:risk:${r.riskLevel}`, DAY_KEY_TTL_S);
+    if (r.classifierFailed) await bumpKey(`scamscan:stats:${d}:clf_failed`, DAY_KEY_TTL_S);
+    if (r.imageUsed) await bumpKey(`scamscan:stats:${d}:image`, DAY_KEY_TTL_S);
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
+  }
+}
+
+export async function bumpDurableFeedback(useful: "up" | "down"): Promise<void> {
+  if (!usingDurableLimits) return;
+  try {
+    await bumpKey("scamscan:stats:feedback:total");
+    await bumpKey(`scamscan:stats:${day()}:feedback:${useful}`, DAY_KEY_TTL_S);
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
+  }
+}
+
+const RISK_LEVELS = [
+  "insufficient_evidence", "low_apparent_risk", "some_concerns", "high_risk", "critical_risk",
+];
+
+/** All-time + today + yesterday counters from Redis (null without Upstash). */
+export async function getDurableStats(): Promise<Record<string, unknown> | null> {
+  if (!usingDurableLimits) return null;
+  const today = day();
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const dayKeys = (d: string) => [
+    `scamscan:stats:${d}:scans`,
+    `scamscan:stats:${d}:clf_failed`,
+    `scamscan:stats:${d}:image`,
+    `scamscan:stats:${d}:feedback:up`,
+    `scamscan:stats:${d}:feedback:down`,
+    ...RISK_LEVELS.map((l) => `scamscan:stats:${d}:risk:${l}`),
+  ];
+  try {
+    const keys = ["scamscan:stats:total", ...dayKeys(today), ...dayKeys(yesterday)];
+    const vals = (await redisCmd("MGET", ...keys)) as Array<string | null>;
+    const num = (i: number) => Number(vals[i] ?? 0);
+    const readDay = (offset: number) => ({
+      scans: num(offset),
+      classifierFailures: num(offset + 1),
+      imageScans: num(offset + 2),
+      feedback: { up: num(offset + 3), down: num(offset + 4) },
+      byRiskLevel: Object.fromEntries(RISK_LEVELS.map((l, j) => [l, num(offset + 5 + j)])),
+    });
+    return {
+      totalScansAllTime: num(0),
+      today: { date: today, ...readDay(1) },
+      yesterday: { date: yesterday, ...readDay(1 + dayKeys(today).length) },
+    };
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
+    return null;
+  }
+}
+
 const stats = {
   startedAt: new Date().toISOString(),
   scans: 0,
@@ -174,8 +254,9 @@ export function recordFeedback(useful: "up" | "down") {
   stats.feedback[useful]++;
 }
 
-export function getStats() {
+export async function getStats() {
   return {
+    durable: await getDurableStats(),
     startedAt: stats.startedAt,
     scans: stats.scans,
     classifierCalls: stats.classifierCalls,

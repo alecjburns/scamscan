@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recordFeedback } from "@/lib/usage";
+import { after } from "next/server";
+import { bumpDurableFeedback, recordFeedback } from "@/lib/usage";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
     typeof r.risk_level === "string" ? r.risk_level.slice(0, 40) : null;
 
   recordFeedback(useful);
+  after(() => bumpDurableFeedback(useful));
   console.log(
     JSON.stringify({
       evt: "scamscan_feedback",

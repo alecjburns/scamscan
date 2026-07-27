@@ -1,6 +1,7 @@
 import { Report, Finding, Signals, UserInput, RiskLevel, Confidence } from "./types";
 import { scoreLinkedIn } from "./linkedin";
 import { isLikelyAgencyDomain } from "./agencies";
+import { inspectLinks } from "./links";
 
 const normalise = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -149,10 +150,27 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     }
   }
 
-  const hasHardOverride = concerning.some((c) => c.id.startsWith("override_"));
+  let hasHardOverride = concerning.some((c) => c.id.startsWith("override_"));
+
+  // Link forensics: shorteners, punycode, hidden redirects, Safe Browsing.
+  const linkChecks = await inspectLinks({ applicationLink: input.applicationLink });
+  checks_run.push(...linkChecks.checks);
+  concerning.push(...linkChecks.override);
+  softExtra.push(...linkChecks.soft);
+  // A redirect that lands on a lookalike of the official site is critical.
+  if (officialDom && linkChecks.resolvedLink) {
+    const endDom = domainOf(linkChecks.resolvedLink);
+    if (endDom && isLookalike(endDom, officialDom))
+      concerning.push({
+        id: `override_lookalike_${endDom}`,
+        explanation: `The link forwards to "${endDom}", which imitates the company's site "${officialDom}".`,
+      });
+  }
+  hasHardOverride = concerning.some((c) => c.id.startsWith("override_"));
 
   // STEP 2: STRONG SIGNALS
   const strong: Finding[] = [];
+  strong.push(...linkChecks.strong);
   if (signals.platformSwitchPressure) strong.push(say("platform_switch","platformSwitchPressure","You were pushed to move to WhatsApp/Telegram quickly."));
   if (input.leftPlatform === "yes" && !signals.platformSwitchPressure)
     strong.push({
@@ -220,15 +238,22 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     risk_level =
       signals.cryptoDeposit ||
       signals.credentialOrSoftwareRequest ||
-      concerning.some((c) => c.id.startsWith("override_lookalike"))
+      concerning.some(
+        (c) => c.id.startsWith("override_lookalike") || c.id === "override_safebrowsing"
+      )
         ? "critical_risk"
         : "high_risk";
   else if (strongCount >= 2) risk_level = "high_risk";
   else if (strongCount === 1) risk_level = "some_concerns";
   else {
     const cov = [input.email, input.applicationLink, input.companyWebsite, input.linkedin].filter(Boolean).length;
-    if (!input.message?.trim() || (cov === 0 && concerning.length === 0 && input.message.trim().length < 40))
-      risk_level = "insufficient_evidence";
+    const hasContent = Boolean(input.message?.trim()) || Boolean(input.hasImage);
+    const thinText =
+      !input.hasImage &&
+      cov === 0 &&
+      concerning.length === 0 &&
+      (input.message?.trim().length ?? 0) < 40;
+    if (!hasContent || thinText) risk_level = "insufficient_evidence";
     else if (softHits >= 2) risk_level = "some_concerns";
     else risk_level = signals.classifierFailed ? "insufficient_evidence" : "low_apparent_risk";
   }
@@ -261,7 +286,34 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     guidance: { do: advice.do, dont: advice.dont },
     checks_run,
     classifier_failed: Boolean(signals.classifierFailed) || undefined,
+    predicted_next: predictNextMove(risk_level, signals, concerning),
   };
+}
+
+/** Deterministic "their likely next move" for concerning verdicts — turns a
+ * one-time verdict into a warning the user can recognise when it happens. */
+function predictNextMove(
+  level: RiskLevel,
+  signals: Signals,
+  concerning: Finding[]
+): string | undefined {
+  if (level !== "some_concerns" && level !== "high_risk" && level !== "critical_risk")
+    return undefined;
+  const has = (prefix: string) => concerning.some((c) => c.id.startsWith(prefix));
+
+  if (signals.taskJobMoneyTransfer || signals.cryptoDeposit)
+    return "If this follows the task-scam script, expect small early \u201Cpayouts\u201D and a growing in-app balance — then a demand to deposit your own money (usually crypto) to \u201Cunlock\u201D withdrawals. That deposit is the theft.";
+  if (signals.paymentOrEquipmentRequest)
+    return "Expect an invoice or payment link for equipment, training, or onboarding, with a promise of reimbursement after you pay. The reimbursement never comes — payment requests are the point of the approach.";
+  if (signals.credentialOrSoftwareRequest)
+    return "Expect follow-up pressure to install the software or open the file quickly, often framed as an \u201Cassessment\u201D. Doing so typically hands over account access or installs malware.";
+  if (has("override_lookalike") || has("strong_domain_mismatch") || has("link_"))
+    return "Expect the fake site to present a convincing application or login form that captures your personal details, ID documents, or account credentials.";
+  if (signals.platformSwitchPressure || has("left_platform"))
+    return "Once the chat moves to WhatsApp or Telegram, expect a fast-moving \u201Chiring process\u201D: a no-interview offer, then a request for personal details, an upfront payment, or a crypto top-up.";
+  if (signals.offerWithoutInterview || signals.sensitiveInfoRequest)
+    return "Expect an urgent push to \u201Ccomplete onboarding\u201D: bank details for payroll, ID documents, or a payment — before any real interview or contract exists.";
+  return "Expect escalating urgency and a request that costs you something — money, documents, or account access. That request is the moment to stop.";
 }
 
 function buildGuidance(

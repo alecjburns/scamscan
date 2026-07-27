@@ -30,16 +30,19 @@ export default function PrivacyPage() {
           </h2>
           <ul className="list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink">
             <li>
-              <strong className="font-medium">Your message text is sent to Anthropic</strong> (Claude)
-              once per scan so we can classify scam wording patterns.
+              <strong className="font-medium">Your message text — and any screenshot you attach —
+              is sent to Anthropic</strong> (Claude) once per scan so we can classify scam wording
+              patterns.
             </li>
             <li>
-              <strong className="font-medium">ScamScan does not store</strong> the message, create
-              accounts, or keep a history.
+              <strong className="font-medium">ScamScan does not store</strong> the message, the
+              screenshot, or a history, and there are no accounts.
             </li>
             <li>
-              <strong className="font-medium">We never scrape LinkedIn</strong> or open links you
-              paste — you report what you see on your own screen.
+              <strong className="font-medium">We never scrape LinkedIn</strong> — profile answers
+              come from what you see on your own screen. Our server does run automated safety
+              checks on the application link (redirects and blocklists) without ever loading the
+              page content, and nothing is opened on your device.
             </li>
           </ul>
         </section>
@@ -50,13 +53,16 @@ export default function PrivacyPage() {
           </h2>
           <ol className="list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-ink">
             <li>
-              Your pasted message is sent once to Anthropic&rsquo;s Claude API, which classifies
-              wording patterns only (payment asks, crypto, platform-switching, etc.). Claude is not
-              asked to invent facts about companies or people.
+              Your pasted message (and screenshot, if you attach one) is sent once to
+              Anthropic&rsquo;s Claude API, which classifies wording patterns only (payment asks,
+              crypto, platform-switching, etc.). Claude is not asked to invent facts about
+              companies or people.
             </li>
             <li>
               Deterministic checks run in our code: domain match / lookalike detection, public domain
-              age via RDAP, and — if you answer them — LinkedIn profile questions.
+              age via RDAP, link destination checks (shorteners, redirect chains, Google Safe
+              Browsing) done from our server without loading page content, and — if you answer
+              them — LinkedIn profile questions.
             </li>
             <li>
               The verdict is computed in code from those signals. A result below high risk never gets

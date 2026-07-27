@@ -44,6 +44,44 @@ const SCAN_STEPS = [
   "Applying profile answers",
 ] as const;
 
+const SCAN_STEPS_IMAGE = [
+  "Reading the screenshot",
+  "Checking wording patterns",
+  "Checking domains and links",
+] as const;
+
+type AttachedImage = { dataUrl: string; b64: string };
+
+/** Downscale + re-encode to JPEG client-side: keeps uploads small, bounds the
+ * vision-token cost per scan, and strips metadata from the original file. */
+async function prepareImage(file: File): Promise<AttachedImage | null> {
+  if (!file.type.startsWith("image/")) return null;
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("bad image"));
+    el.src = dataUrl;
+  });
+  const MAX_EDGE = 1600;
+  const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const jpeg = canvas.toDataURL("image/jpeg", 0.8);
+  const b64 = jpeg.split(",")[1] ?? "";
+  if (!b64 || b64.length > 2_600_000) return null;
+  return { dataUrl: jpeg, b64 };
+}
+
 function buildPayload(
   message: string,
   contactSource: ContactSource | "",
@@ -82,12 +120,15 @@ export default function ScanForm() {
   const [linkedin, setLinkedin] = useState<LinkedInState>(EMPTY_LINKEDIN);
   const [leftPlatform, setLeftPlatform] = useState<"" | "yes" | "no" | "unknown">("");
   const [harmDone, setHarmDone] = useState<"" | "none" | "money" | "id" | "both">("");
+  const [image, setImage] = useState<AttachedImage | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [shareToken, setShareToken] = useState<string | null>(null);
   const [thinSubmission, setThinSubmission] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
@@ -95,6 +136,37 @@ export default function ScanForm() {
   const resultRef = useRef<HTMLDivElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // PWA share target / shared links land here as ?text=&title=&url=.
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const parts = [qs.get("title"), qs.get("text"), qs.get("url")]
+      .map((s) => s?.trim())
+      .filter((s): s is string => Boolean(s));
+    if (parts.length === 0) return;
+    const sharedText = [...new Set(parts)].join("\n");
+    setMessage((prev) => prev || sharedText);
+    setDeeper((d) => syncExtractedIntoDeeper(sharedText, d));
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function attachImage(file: File | null | undefined) {
+    if (!file) return;
+    setImageError(null);
+    try {
+      const prepared = await prepareImage(file);
+      if (!prepared) {
+        setImageError("Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.");
+        return;
+      }
+      setImage(prepared);
+      if (formError) setFormError(null);
+    } catch {
+      setImageError("Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.");
+    }
+  }
 
   const extracted = useMemo(() => extractContactsFromMessage(message), [message]);
   const extractedChips = useMemo(
@@ -128,8 +200,8 @@ export default function ScanForm() {
   }
 
   async function scan() {
-    if (!message.trim()) {
-      setFormError("Paste the recruiter's message to continue.");
+    if (!message.trim() && !image) {
+      setFormError("Paste the recruiter's message or attach a screenshot to continue.");
       messageRef.current?.focus();
       return;
     }
@@ -139,7 +211,7 @@ export default function ScanForm() {
     }
     setFormError(null);
 
-    const payload = buildPayload(
+    const payload: UserInput & { image?: { media_type: string; data: string } } = buildPayload(
       message,
       contactSource,
       claimedCompany,
@@ -148,9 +220,11 @@ export default function ScanForm() {
       leftPlatform,
       harmDone
     );
+    if (image) payload.image = { media_type: "image/jpeg", data: image.b64 };
     setLoading(true);
     setError(null);
     setReport(null);
+    setShareToken(null);
     setThinSubmission(
       !payload.email &&
         !payload.applicationLink &&
@@ -173,8 +247,9 @@ export default function ScanForm() {
         return;
       }
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      const data = (await res.json()) as Report;
+      const data = (await res.json()) as Report & { share_token?: string };
       setReport(data);
+      setShareToken(data.share_token ?? null);
       requestAnimationFrame(() => {
         resultRef.current?.focus({ preventScroll: true });
         resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -202,6 +277,8 @@ export default function ScanForm() {
     setClaimedCompany(EXAMPLE.claimedCompany);
     setContactSource(EXAMPLE.contactSource);
     setDeeper(syncExtractedIntoDeeper(EXAMPLE.message, EMPTY_DEEPER));
+    setImage(null);
+    setImageError(null);
     setReport(null);
     setError(null);
     setFormError(null);
@@ -216,7 +293,10 @@ export default function ScanForm() {
     setLinkedin(EMPTY_LINKEDIN);
     setLeftPlatform("");
     setHarmDone("");
+    setImage(null);
+    setImageError(null);
     setReport(null);
+    setShareToken(null);
     setError(null);
     setFormError(null);
     requestAnimationFrame(() => {
@@ -270,7 +350,7 @@ export default function ScanForm() {
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <label htmlFor="message" className="text-sm font-medium text-ink">
-              Paste the recruiter&rsquo;s message
+              Paste the message — or attach a screenshot
               <span className="ml-0.5 text-accent" aria-hidden="true">
                 *
               </span>
@@ -286,7 +366,7 @@ export default function ScanForm() {
           <textarea
             id="message"
             ref={messageRef}
-            required
+            required={!image}
             value={message}
             onChange={(e) => {
               const next = e.target.value;
@@ -294,10 +374,64 @@ export default function ScanForm() {
               setDeeper((d) => syncExtractedIntoDeeper(next, d));
               if (formError) setFormError(null);
             }}
+            onPaste={(e) => {
+              const item = Array.from(e.clipboardData.items).find((i) =>
+                i.type.startsWith("image/")
+              );
+              if (item) {
+                e.preventDefault();
+                attachImage(item.getAsFile());
+              }
+            }}
             rows={5}
-            placeholder="The full message you received."
+            placeholder="The full message or conversation — or attach a screenshot below."
             className="mt-1.5 w-full resize-y rounded-[var(--radius-input)] border border-line bg-bg px-3 py-2.5 text-base leading-relaxed text-ink placeholder:text-muted sm:text-[15px]"
           />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                attachImage(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            {image ? (
+              <span className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-accent-ink">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={image.dataUrl}
+                  alt="Attached screenshot preview"
+                  className="h-6 w-6 rounded-[3px] object-cover"
+                />
+                Screenshot attached
+                <button
+                  type="button"
+                  onClick={() => setImage(null)}
+                  aria-label="Remove screenshot"
+                  className="text-muted transition-colors hover:text-ink"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="min-h-9 rounded-[var(--radius-pill)] border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent hover:text-accent-ink"
+              >
+                + Attach a screenshot
+              </button>
+            )}
+            <span className="text-xs text-muted">or paste an image straight into the box</span>
+          </div>
+          {imageError && (
+            <p className="mt-2 text-sm text-[var(--r-high)]" role="alert">
+              {imageError}
+            </p>
+          )}
           {(extractedChips.email || extractedChips.link) && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {extractedChips.email && (
@@ -394,14 +528,14 @@ export default function ScanForm() {
 
         <button
           type="submit"
-          disabled={loading || !message.trim()}
+          disabled={loading || (!message.trim() && !image)}
           className="mt-5 w-full rounded-[var(--radius-input)] bg-accent px-4 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-50 sm:py-3"
         >
           {loading ? "Scanning\u2026" : "Scan this approach"}
         </button>
 
         <p className="mt-4 text-xs leading-relaxed text-muted">
-          Message text goes once to Anthropic (Claude). Nothing is stored.{" "}
+          Message text and any screenshot go once to Anthropic (Claude). Nothing is stored.{" "}
           <a href="/privacy" className="text-accent-ink underline decoration-line underline-offset-2">
             Privacy
           </a>
@@ -416,7 +550,7 @@ export default function ScanForm() {
         >
           <p className="text-sm font-medium text-ink">Scanning…</p>
           <ol className="mt-3 space-y-1.5">
-            {SCAN_STEPS.map((step, i) => (
+            {(image ? SCAN_STEPS_IMAGE : SCAN_STEPS).map((step, i) => (
               <li
                 key={step}
                 className={`text-sm ${i <= scanStep ? "text-ink" : "text-muted"}`}
@@ -449,7 +583,7 @@ export default function ScanForm() {
 
       {report && (
         <div ref={resultRef} tabIndex={-1} className="space-y-3 outline-none">
-          <ResultCard report={report} />
+          <ResultCard report={report} shareToken={shareToken ?? undefined} />
           {showChecklist && (
             <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface px-4 py-4">
               <p className="text-sm font-medium text-ink">Raise confidence — then scan again</p>

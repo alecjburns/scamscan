@@ -24,6 +24,12 @@ export default function SiteFooter() {
           Scam insights
         </Link>
         <Link
+          href="/methodology"
+          className="text-accent-ink underline decoration-line underline-offset-2"
+        >
+          Methodology
+        </Link>
+        <Link
           href="/contact"
           className="text-accent-ink underline decoration-line underline-offset-2"
         >

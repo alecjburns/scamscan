@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { after } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { assess } from "@/lib/analyze";
 import { applyExtractedContacts } from "@/lib/extract";
 import { CLASSIFIER_SYSTEM, parseSignals, sanitizeSignals } from "@/lib/prompt";
+import { encodeShareToken } from "@/lib/share";
 import { Signals, UserInput } from "@/lib/types";
-import { checkLimits, recordRejection, recordScan } from "@/lib/usage";
+import { bumpDurableScan, checkLimits, recordRejection, recordScan } from "@/lib/usage";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -21,13 +23,32 @@ const LIMIT_MESSAGES: Record<string, string> = {
 const str = (v: unknown, max = 300) =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
 
-function sanitizeInput(raw: unknown): UserInput | null {
+type ScanImage = { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
+
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+// ~2.7M base64 chars ≈ 2MB binary — comfortably under Vercel's 4.5MB body cap
+// and keeps Anthropic vision-token cost per scan bounded.
+const MAX_IMAGE_B64 = 2_700_000;
+
+function sanitizeImage(raw: unknown): ScanImage | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  const message = str(r.message, 6000);
-  if (!message) return null;
+  if (typeof r.media_type !== "string" || !IMAGE_TYPES.has(r.media_type)) return null;
+  if (typeof r.data !== "string") return null;
+  const data = r.data.replace(/\s/g, "");
+  if (!data || data.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+  return { media_type: r.media_type as ScanImage["media_type"], data };
+}
+
+function sanitizeInput(raw: unknown): { input: UserInput; image: ScanImage | null } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const image = sanitizeImage(r.image);
+  const message = str(r.message, 6000) ?? "";
+  if (!message && !image) return null;
 
   const input: UserInput = { message };
+  if (image) input.hasImage = true;
   if (["linkedin", "email", "whatsapp", "other"].includes(r.contactSource as string))
     input.contactSource = r.contactSource as UserInput["contactSource"];
   input.claimedCompany = str(r.claimedCompany);
@@ -54,7 +75,7 @@ function sanitizeInput(raw: unknown): UserInput | null {
       linkedin.mutualConnections = li.mutualConnections as "yes" | "no" | "unknown";
     if (Object.values(linkedin).some((v) => v !== undefined)) input.linkedin = linkedin;
   }
-  return input;
+  return { input, image };
 }
 
 export async function POST(req: NextRequest) {
@@ -64,9 +85,11 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: "invalid JSON body" }, { status: 400 }); }
 
-  const input = sanitizeInput(body);
-  if (!input) return NextResponse.json({ error: "message required" }, { status: 400 });
-  const enriched = applyExtractedContacts(input);
+  const parsed = sanitizeInput(body);
+  if (!parsed)
+    return NextResponse.json({ error: "message or screenshot required" }, { status: 400 });
+  const { image } = parsed;
+  let enriched = applyExtractedContacts(parsed.input);
 
   // Rate-limit only after validation so junk POSTs don't burn the budget.
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
@@ -81,11 +104,22 @@ export async function POST(req: NextRequest) {
   let classifierError: string | null = null;
 
   if (classifierUsed) {
+    const userContent: Anthropic.ContentBlockParam[] = [];
+    if (image)
+      userContent.push({
+        type: "image",
+        source: { type: "base64", media_type: image.media_type, data: image.data },
+      });
+    userContent.push({
+      type: "text",
+      text: enriched.message || "(no typed text — read the message from the screenshot)",
+    });
+
     const attempt = async () => {
       const msg = await anthropic.messages.create(
         {
           model: MODEL,
-          max_tokens: 450,
+          max_tokens: 600,
           system: [
             {
               type: "text",
@@ -93,7 +127,7 @@ export async function POST(req: NextRequest) {
               cache_control: { type: "ephemeral" },
             },
           ],
-          messages: [{ role: "user", content: enriched.message }],
+          messages: [{ role: "user", content: userContent }],
         },
         { timeout: 18_000, maxRetries: 0 }
       );
@@ -141,10 +175,24 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Contacts the classifier read out of a screenshot feed the domain checks
+  // exactly like typed fields (already format-validated in sanitizeSignals).
+  if (!enriched.email && signals.extractedEmails?.[0])
+    enriched = { ...enriched, email: signals.extractedEmails[0] };
+  if (!enriched.applicationLink && signals.extractedLinks?.[0])
+    enriched = { ...enriched, applicationLink: signals.extractedLinks[0] };
+
   const report = await assess(enriched, signals);
   const durationMs = Date.now() - started;
   const classifierFailed = Boolean(signals.classifierFailed);
   recordScan({ riskLevel: report.risk_level, classifierUsed, classifierFailed, durationMs });
+  after(() =>
+    bumpDurableScan({
+      riskLevel: report.risk_level,
+      classifierFailed,
+      imageUsed: Boolean(image),
+    })
+  );
   console.log(
     JSON.stringify({
       evt: "scamscan_scan",
@@ -153,6 +201,7 @@ export async function POST(req: NextRequest) {
       confidence: report.confidence,
       linkedin: report.is_linkedin,
       source: enriched.contactSource ?? null,
+      image: Boolean(image),
       classifierUsed,
       classifierFailed,
       classifierError,
@@ -161,5 +210,12 @@ export async function POST(req: NextRequest) {
     })
   );
 
-  return NextResponse.json(report);
+  let share_token: string | undefined;
+  try {
+    share_token = encodeShareToken(report);
+  } catch {
+    /* sharing is optional */
+  }
+
+  return NextResponse.json({ ...report, share_token });
 }

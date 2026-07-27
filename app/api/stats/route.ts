@@ -14,5 +14,5 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("token");
   if (provided !== token) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
 
-  return NextResponse.json(getStats());
+  return NextResponse.json(await getStats());
 }

@@ -18,6 +18,8 @@ export type Report = {
   checks_run: string[];
   /** True when the Anthropic wording classifier was skipped or failed. */
   classifier_failed?: boolean;
+  /** Likely next step of the matched scam script — shown for some_concerns and up. */
+  predicted_next?: string;
 };
 export type Signals = {
   paymentOrEquipmentRequest?: boolean; cryptoDeposit?: boolean; taskJobMoneyTransfer?: boolean;
@@ -25,6 +27,8 @@ export type Signals = {
   sensitiveInfoRequest?: boolean; vagueRoleHighPay?: boolean; genericMassMessage?: boolean;
   urgencyOrSecrecy?: boolean; claimsSeniorRole?: boolean;
   evidence?: Record<string,string>; couldNotDetermine?: string[];
+  /** Contacts the classifier read out of an attached screenshot (validated server-side). */
+  extractedEmails?: string[]; extractedLinks?: string[];
   /** Set by the route when the message classifier was skipped or failed —
    * the message text is then unanalysed, so nothing can be cleared as low risk. */
   classifierFailed?: boolean;
@@ -46,4 +50,6 @@ export type UserInput = {
   leftPlatform?: "yes"|"no"|"unknown";
   /** Already sent money or ID — changes guidance toward report/freeze steps. */
   harmDone?: "none"|"money"|"id"|"both";
+  /** A screenshot was attached — message text alone may be empty/short. */
+  hasImage?: boolean;
 };

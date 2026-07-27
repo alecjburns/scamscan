@@ -12,12 +12,12 @@ export default function Home() {
           Check a recruiter or job offer before you reply.
         </h1>
         <p className="mt-3 max-w-[34rem] text-[15px] leading-relaxed text-muted">
-          Paste the message. Get an evidence-backed read on whether the approach looks clearer,
-          warrants caution, or looks dangerous — plus what to do next.
+          Paste the message — or attach a screenshot. Get an evidence-backed read on whether the
+          approach looks clearer, warrants caution, or looks dangerous — plus what to do next.
         </p>
         <p className="mt-3 max-w-[34rem] text-sm leading-relaxed text-muted">
-          Don&rsquo;t paste IDs, bank details, or passwords. Message text goes once to Anthropic
-          (Claude); we don&rsquo;t store it.{" "}
+          Don&rsquo;t paste IDs, bank details, or passwords. Message text and screenshots go once
+          to Anthropic (Claude); we don&rsquo;t store them.{" "}
           <a
             href="/privacy"
             className="text-accent-ink underline decoration-line underline-offset-2"

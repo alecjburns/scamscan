@@ -1,11 +1,13 @@
 import { assess } from "../lib/analyze";
 import { parseSignals, sanitizeSignals } from "../lib/prompt";
+import { decodeShareToken, encodeShareToken } from "../lib/share";
 import { globalLimited, ipLimited } from "../lib/usage";
 
-// Stub RDAP so tests are deterministic and offline. Domains containing
-// "fresh" report a 10-day-old registration; everything else is 900 days old.
-const realFetch = globalThis.fetch;
-globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+// Stub ALL network so tests are deterministic and offline:
+// - RDAP: domains containing "fresh" are 10 days old; everything else 900 days.
+// - hop.example simulates a redirect to a different site.
+// - Everything else (link HEADs, Safe Browsing) returns a plain 200.
+globalThis.fetch = (async (url: RequestInfo | URL) => {
   const u = String(url);
   if (u.startsWith("https://rdap.org/domain/")) {
     const domain = u.split("/").pop() ?? "";
@@ -17,7 +19,12 @@ globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
       { status: 200 }
     );
   }
-  return realFetch(url, init);
+  if (u.startsWith("https://hop.example/"))
+    return new Response(null, {
+      status: 302,
+      headers: { location: "https://evil-landing.example/apply" },
+    });
+  return new Response(null, { status: 200 });
 }) as typeof fetch;
 
 let failures = 0;
@@ -456,6 +463,81 @@ async function main() {
     "senior + no posts soft finding",
     r33.findings.concerning.some((c) => c.id === "li_senior_silent"),
     JSON.stringify(r33.findings.concerning.map((c) => c.id))
+  );
+
+  // 34. URL shortener in the application link is a soft signal
+  const r34 = await assess(
+    { message: BENIGN, applicationLink: "https://bit.ly/apply-now" },
+    {}
+  );
+  check(
+    "shortener link -> soft finding",
+    r34.findings.concerning.some((c) => c.id === "link_shortener"),
+    JSON.stringify(r34.findings.concerning.map((c) => c.id))
+  );
+
+  // 35. Punycode domain is a strong signal
+  const r35 = await assess(
+    { message: BENIGN, applicationLink: "https://xn--pple-43d.example/careers" },
+    {}
+  );
+  check(
+    "punycode link -> strong -> some_concerns",
+    r35.risk_level === "some_concerns" &&
+      r35.findings.concerning.some((c) => c.id === "link_punycode"),
+    `got ${r35.risk_level}`
+  );
+
+  // 36. Link that silently redirects to a different site is a strong signal
+  const r36 = await assess(
+    { message: BENIGN, applicationLink: "https://hop.example/j/123" },
+    {}
+  );
+  check(
+    "hidden redirect -> strong finding",
+    r36.findings.concerning.some((c) => c.id === "link_redirects_elsewhere"),
+    JSON.stringify(r36.findings.concerning.map((c) => c.id))
+  );
+
+  // 37. Share tokens round-trip; tampering breaks them
+  const token = encodeShareToken(r36);
+  const decoded = decodeShareToken(token);
+  const tampered = decodeShareToken(`${token.slice(0, -4)}AAAA`);
+  check(
+    "share token roundtrip + tamper rejection",
+    decoded?.report.risk_level === r36.risk_level && tampered === null,
+    `decoded=${decoded?.report.risk_level} tampered=${String(tampered)}`
+  );
+
+  // 38. Task-scam verdicts predict the deposit ask; clean scans predict nothing
+  const r38 = await assess({ message: BENIGN }, { taskJobMoneyTransfer: true });
+  const r38b = await assess({ message: BENIGN }, {});
+  check(
+    "predicted next move on task scam only",
+    Boolean(r38.predicted_next && /deposit/i.test(r38.predicted_next)) &&
+      r38b.predicted_next === undefined,
+    r38.predicted_next ?? "none"
+  );
+
+  // 39. Screenshot-only scan isn't dismissed as insufficient for thin text
+  const r39 = await assess({ message: "", hasImage: true }, { genericMassMessage: true });
+  check(
+    "image-only scan gets a real verdict",
+    r39.risk_level !== "insufficient_evidence",
+    `got ${r39.risk_level}`
+  );
+
+  // 40. Screenshot-extracted contacts survive sanitization; junk doesn't
+  const s40 = sanitizeSignals({
+    extractedEmails: ["Anna@Novatech-Jobs.com", "not-an-email"],
+    extractedLinks: ["https://bit.ly/x", "javascript:alert(1)"],
+  });
+  check(
+    "screenshot contacts sanitized",
+    s40.extractedEmails?.length === 1 &&
+      s40.extractedEmails[0] === "anna@novatech-jobs.com" &&
+      s40.extractedLinks?.length === 1,
+    JSON.stringify(s40)
   );
 
   console.log(failures ? `\n${failures} failure(s)` : "\nAll acceptance checks passed");

@@ -1,10 +1,14 @@
 import { Signals } from "./types";
 
 export const CLASSIFIER_SYSTEM = `You classify a recruitment message for scam indicators.
-You are given ONLY the text of a message a jobseeker received. Analyse that text and nothing else.
+You are given the text a jobseeker received, and sometimes a screenshot of it. Analyse only that content and nothing else.
+
+The input may be a single message or a multi-message conversation thread. If it is a thread, consider the sequence: a warm generic intro followed by escalating requests (move platforms, personal details, money) is the classic scam arc — set the matching signals based on the thread as a whole.
+
+If a screenshot image is provided, read the message text from it and classify that text exactly as you would pasted text. Also copy any email addresses or http(s) links visible in the screenshot into extractedEmails / extractedLinks (empty arrays if none).
 
 Rules:
-- Do NOT assert facts about the outside world. Do NOT guess a company's real domain, whether a person exists, or whether a link is malicious. Only report what the message text shows.
+- Do NOT assert facts about the outside world. Do NOT guess a company's real domain, whether a person exists, or whether a link is malicious. Only report what the message content shows.
 - Do NOT output a risk level, score, or verdict. Only report the signals below.
 - If you cannot tell, set the field false and add a short note to couldNotDetermine.
 - Reply with STRICT JSON only. No prose, no markdown, no code fences.
@@ -22,6 +26,8 @@ Return this JSON shape:
   "genericMassMessage": boolean,
   "urgencyOrSecrecy": boolean,
   "claimsSeniorRole": boolean,
+  "extractedEmails": [ "<email seen in a screenshot>" ],
+  "extractedLinks": [ "<http(s) link seen in a screenshot>" ],
   "evidence": { "<signalKey>": "<short quote or paraphrase, <15 words>" },
   "couldNotDetermine": [ "<short note>" ]
 }`;
@@ -65,5 +71,26 @@ export function sanitizeSignals(raw: unknown): Signals {
       .filter((x): x is string => typeof x === "string" && Boolean(x.trim()))
       .slice(0, 5)
       .map(cleanText);
+
+  // Screenshot-extracted contacts: strict format validation, since these feed
+  // the domain checks the same way user-typed fields do.
+  const EMAIL_OK = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+  const LINK_OK = /^https?:\/\/[^\s<>"'{}|\\^`[\]]+$/i;
+  if (Array.isArray(r.extractedEmails)) {
+    const emails = r.extractedEmails
+      .filter((x): x is string => typeof x === "string")
+      .map((x) => x.trim().toLowerCase())
+      .filter((x) => x.length <= 254 && EMAIL_OK.test(x))
+      .slice(0, 3);
+    if (emails.length) out.extractedEmails = [...new Set(emails)];
+  }
+  if (Array.isArray(r.extractedLinks)) {
+    const links = r.extractedLinks
+      .filter((x): x is string => typeof x === "string")
+      .map((x) => x.trim())
+      .filter((x) => x.length <= 2000 && LINK_OK.test(x))
+      .slice(0, 3);
+    if (links.length) out.extractedLinks = [...new Set(links)];
+  }
   return out;
 }
