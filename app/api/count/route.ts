@@ -4,11 +4,11 @@ import { getPublicScanCount } from "@/lib/usage";
 export const runtime = "nodejs";
 
 /** Public scan counter for the homepage. Aggregate number only; cached at the
- * edge for 5 minutes so counter traffic never touches Redis per-visitor. */
+ * edge for a minute so counter traffic never touches Redis per-visitor. */
 export async function GET() {
   const count = await getPublicScanCount();
   return NextResponse.json(
     { count },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
   );
 }
