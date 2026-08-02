@@ -101,6 +101,12 @@ export default function PrivacyPage() {
             message content.
           </p>
           <p className="mt-3 text-[15px] leading-relaxed text-ink">
+            We count visits ourselves instead of using a third-party analytics service: daily page
+            totals, an anonymous estimate of unique visitors (a one-way hash that changes every
+            day), and which sites referred traffic. No cookies, no advertising identifiers, and no
+            record of any individual&rsquo;s browsing.
+          </p>
+          <p className="mt-3 text-[15px] leading-relaxed text-ink">
             Anthropic processes the message under their API terms for the duration of that single
             request. We don&rsquo;t ask them to store it for training of this product.
           </p>

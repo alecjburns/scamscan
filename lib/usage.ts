@@ -190,6 +190,49 @@ export async function bumpDurableFeedback(useful: "up" | "down"): Promise<void> 
   }
 }
 
+/** First-party page-view counters (replaces paid Vercel Analytics).
+ * Aggregate-only: daily views, daily uniques via HyperLogLog of salted IP
+ * hashes (no per-visitor records), and referrer/path tallies in hashes. */
+export async function bumpDurablePageview(v: {
+  path: string;
+  referrerHost: string | null;
+  ipDayHash: string;
+}): Promise<void> {
+  if (!usingDurableLimits) return;
+  const d = day();
+  try {
+    await bumpKey(`scamscan:stats:${d}:views`, DAY_KEY_TTL_S);
+    await redisCmd("PFADD", `scamscan:stats:${d}:uniq`, v.ipDayHash);
+    await redisCmd("EXPIRE", `scamscan:stats:${d}:uniq`, DAY_KEY_TTL_S);
+    await redisCmd("HINCRBY", `scamscan:stats:${d}:paths`, v.path, 1);
+    await redisCmd("EXPIRE", `scamscan:stats:${d}:paths`, DAY_KEY_TTL_S);
+    if (v.referrerHost) {
+      await redisCmd("HINCRBY", `scamscan:stats:${d}:refs`, v.referrerHost, 1);
+      await redisCmd("EXPIRE", `scamscan:stats:${d}:refs`, DAY_KEY_TTL_S);
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
+  }
+}
+
+function topEntries(h: unknown, limit = 10): Record<string, number> {
+  // Upstash returns HGETALL as a flat [field, value, field, value] array.
+  if (!Array.isArray(h)) return {};
+  const pairs: Array<[string, number]> = [];
+  for (let i = 0; i + 1 < h.length; i += 2)
+    pairs.push([String(h[i]), Number(h[i + 1])]);
+  pairs.sort((a, b) => b[1] - a[1]);
+  return Object.fromEntries(pairs.slice(0, limit));
+}
+
+async function trafficForDay(d: string): Promise<Record<string, unknown>> {
+  const views = Number((await redisCmd("GET", `scamscan:stats:${d}:views`)) ?? 0);
+  const uniques = Number((await redisCmd("PFCOUNT", `scamscan:stats:${d}:uniq`)) ?? 0);
+  const paths = topEntries(await redisCmd("HGETALL", `scamscan:stats:${d}:paths`));
+  const referrers = topEntries(await redisCmd("HGETALL", `scamscan:stats:${d}:refs`));
+  return { views, uniqueVisitors: uniques, topPages: paths, topReferrers: referrers };
+}
+
 const RISK_LEVELS = [
   "insufficient_evidence", "low_apparent_risk", "some_concerns", "high_risk", "critical_risk",
 ];
@@ -220,8 +263,12 @@ export async function getDurableStats(): Promise<Record<string, unknown> | null>
     });
     return {
       totalScansAllTime: num(0),
-      today: { date: today, ...readDay(1) },
-      yesterday: { date: yesterday, ...readDay(1 + dayKeys(today).length) },
+      today: { date: today, ...readDay(1), traffic: await trafficForDay(today) },
+      yesterday: {
+        date: yesterday,
+        ...readDay(1 + dayKeys(today).length),
+        traffic: await trafficForDay(yesterday),
+      },
     };
   } catch (err) {
     console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
