@@ -190,6 +190,48 @@ export async function bumpDurableFeedback(useful: "up" | "down"): Promise<void> 
   }
 }
 
+/** Keep every written feedback note (newest first). The 5000-entry trim only
+ * exists to stop a bot flooding the list — organic notes will never hit it. */
+export async function recordFeedbackNote(entry: {
+  useful: "up" | "down";
+  risk: string | null;
+  note: string;
+}): Promise<void> {
+  if (!usingDurableLimits || !entry.note) return;
+  try {
+    await redisCmd(
+      "LPUSH",
+      "scamscan:stats:feedback:notes",
+      JSON.stringify({ ts: new Date().toISOString(), ...entry })
+    );
+    await redisCmd("LTRIM", "scamscan:stats:feedback:notes", 0, 4999);
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_durable_stats_error", error: String(err).slice(0, 200) }));
+  }
+}
+
+/** Public homepage counter. Starts at PUBLIC_COUNT_BASE (pre-counter scans per
+ * Anthropic usage) and self-calibrates: the first call snapshots the current
+ * Redis total as a baseline, then every scan after that increments the public
+ * number. Returns null without Redis so the UI can simply hide the counter. */
+const PUBLIC_COUNT_BASE = 512;
+
+export async function getPublicScanCount(): Promise<number | null> {
+  if (!usingDurableLimits) return null;
+  try {
+    const total = Number((await redisCmd("GET", "scamscan:stats:total")) ?? 0);
+    const baselineRaw = await redisCmd("GET", "scamscan:stats:public_baseline");
+    let baseline = baselineRaw === null || baselineRaw === undefined ? null : Number(baselineRaw);
+    if (baseline === null) {
+      await redisCmd("SET", "scamscan:stats:public_baseline", total, "NX");
+      baseline = total;
+    }
+    return PUBLIC_COUNT_BASE + Math.max(0, total - baseline);
+  } catch {
+    return null;
+  }
+}
+
 /** First-party page-view counters (replaces paid Vercel Analytics).
  * Aggregate-only: daily views, daily uniques via HyperLogLog of salted IP
  * hashes (no per-visitor records), and referrer/path tallies in hashes. */
@@ -251,6 +293,16 @@ export async function getDurableStats(): Promise<Record<string, unknown> | null>
     ...RISK_LEVELS.map((l) => `scamscan:stats:${d}:risk:${l}`),
   ];
   try {
+    const noteCount = Number((await redisCmd("LLEN", "scamscan:stats:feedback:notes")) ?? 0);
+    const rawNotes = (await redisCmd(
+      "LRANGE", "scamscan:stats:feedback:notes", 0, 49
+    )) as string[] | null;
+    const feedbackNotes = (rawNotes ?? [])
+      .map((s) => {
+        try { return JSON.parse(s) as Record<string, unknown>; } catch { return null; }
+      })
+      .filter(Boolean);
+
     const keys = ["scamscan:stats:total", ...dayKeys(today), ...dayKeys(yesterday)];
     const vals = (await redisCmd("MGET", ...keys)) as Array<string | null>;
     const num = (i: number) => Number(vals[i] ?? 0);
@@ -263,6 +315,7 @@ export async function getDurableStats(): Promise<Record<string, unknown> | null>
     });
     return {
       totalScansAllTime: num(0),
+      feedbackNotes: { total: noteCount, recent: feedbackNotes },
       today: { date: today, ...readDay(1), traffic: await trafficForDay(today) },
       yesterday: {
         date: yesterday,

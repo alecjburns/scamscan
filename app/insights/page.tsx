@@ -199,6 +199,28 @@ export default function InsightsPage() {
                 How cloned branding on an almost-right domain is built to earn your trust.
               </p>
             </Link>
+            <Link
+              href="/insights/equipment-fee"
+              className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+            >
+              <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                &ldquo;Buy your equipment, we&rsquo;ll reimburse you&rdquo;
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                The upfront-payment scam — including the fake-check variant that leaves you in debt.
+              </p>
+            </Link>
+            <Link
+              href="/insights/text-job-offer"
+              className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+            >
+              <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                That job offer text you never applied for
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Why mass job texts hit your phone, and how the script unfolds if you reply.
+              </p>
+            </Link>
           </div>
         </section>
 

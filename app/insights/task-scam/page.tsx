@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import PlaybookFaq from "@/components/PlaybookFaq";
 
 export const metadata: Metadata = {
   title: "Task & 'training fee' job scams — ScamScan playbook",
@@ -16,6 +17,21 @@ const SIGNS = [
   "Recruitment started from an unsolicited text or WhatsApp message, and the company can't be found or verified independently.",
   "You're rushed \u2014 told a bonus round or slot is about to expire if you don't pay or act right now.",
   "Payment is requested in cryptocurrency, gift cards, or wire transfer instead of normal payroll.",
+];
+
+const FAQS = [
+  {
+    q: "The app shows my balance growing — is that money real?",
+    a: "No. The dashboard is a number the scammer controls, not an account holding funds. It exists to make the eventual \u201Cdeposit to withdraw\u201D demand feel rational: you appear to be risking a little to unlock a lot.",
+  },
+  {
+    q: "Why did they actually pay me small amounts at first?",
+    a: "Early micro-payouts are the hook — proof the job \u201Cworks\u201D. They cost the scammer a few dollars and buy your trust for the deposit request that follows, which is always larger than everything you were paid combined.",
+  },
+  {
+    q: "I already sent a deposit. Can I get it back?",
+    a: "If you paid by card or bank transfer, contact your bank immediately and ask about fraud recovery — speed matters. Crypto payments are rarely recoverable. Either way, stop paying: any \u201Crelease fee\u201D demanded to unlock your balance is the same scam continuing.",
+  },
 ];
 
 export default function TaskScamPlaybook() {
@@ -70,6 +86,8 @@ export default function TaskScamPlaybook() {
             </ul>
           </div>
         </section>
+
+        <PlaybookFaq items={FAQS} />
 
         <aside
           className="mt-12 rounded-[var(--radius-card)] border border-line bg-surface/95 p-6 sm:p-7"

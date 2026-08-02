@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import PlaybookFaq from "@/components/PlaybookFaq";
 
 export const metadata: Metadata = {
   title: "Fake careers pages & lookalike domains — ScamScan playbook",
@@ -16,6 +17,21 @@ const SIGNS = [
   "You can't reach the \u201Ccareers\u201D page by navigating from the company's real, main website.",
   "The listing has a generic description, inflated pay for minimal experience, and pressure to apply immediately.",
   "Contact only happens via a personal email address rather than one on the company's domain.",
+];
+
+const FAQS = [
+  {
+    q: "How can I check when a domain was registered?",
+    a: "Run a WHOIS or RDAP lookup (for example lookup.icann.org) on the domain from the message. A \u201Cwell-established\u201D company recruiting from a domain registered a few weeks ago is one of the strongest scam signals there is — ScamScan runs this check automatically when you paste a link.",
+  },
+  {
+    q: "The site looks identical to the real company's. How?",
+    a: "Cloning a website takes minutes: scammers copy the real page's code, logos, and photos wholesale onto their own domain. Looks prove nothing — the only reliable check is the address bar, and reaching the page by navigating from the company's real site yourself.",
+  },
+  {
+    q: "What is it safe to give on a job application?",
+    a: "Before a verified offer: your CV, work history, and contact details. Never your Social Security / National Insurance number, bank account, ID scans, or passwords — legitimate employers collect those through payroll onboarding after you've verified the offer is real, not on a web form from a message link.",
+  },
 ];
 
 export default function FakeCareersPlaybook() {
@@ -67,6 +83,8 @@ export default function FakeCareersPlaybook() {
             </ul>
           </div>
         </section>
+
+        <PlaybookFaq items={FAQS} />
 
         <aside
           className="mt-12 rounded-[var(--radius-card)] border border-line bg-surface/95 p-6 sm:p-7"

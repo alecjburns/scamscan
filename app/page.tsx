@@ -1,6 +1,7 @@
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import ScanForm from "@/components/ScanForm";
+import ScanCounter from "@/components/ScanCounter";
 
 export default function Home() {
   return (
@@ -25,6 +26,7 @@ export default function Home() {
             Privacy
           </a>
         </p>
+        <ScanCounter />
       </header>
 
       <div className="ss-rise ss-rise-delay-1 mt-6 sm:mt-8">

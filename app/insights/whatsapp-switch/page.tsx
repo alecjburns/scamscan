@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import PlaybookFaq from "@/components/PlaybookFaq";
 
 export const metadata: Metadata = {
   title: "When they push you to WhatsApp — ScamScan playbook",
@@ -16,6 +17,21 @@ const SIGNS = [
   "You're asked to download a separate app or open a link before \u201Conboarding\u201D can continue.",
   "No official company email domain is ever used \u2014 only a personal number or a generic address.",
   "Any hesitation about switching platforms is met with urgency: \u201Cthis offer closes today.\u201D",
+];
+
+const FAQS = [
+  {
+    q: "Is it ever normal for a real recruiter to use WhatsApp?",
+    a: "In some regions WhatsApp is common for scheduling, but a legitimate recruiter never insists on it, will happily stay on LinkedIn or corporate email, and will do a proper video interview. Pressure to switch — especially in the first few messages — is the signal, not the app itself.",
+  },
+  {
+    q: "Why do scammers want the chat on WhatsApp or Telegram?",
+    a: "Off-platform chats escape LinkedIn's scam warnings, reporting tools, and account bans. Once you're on a personal number the scammer keeps access even if their fake profile is removed — and there's no platform moderating what they send you.",
+  },
+  {
+    q: "I already moved the chat to WhatsApp. What now?",
+    a: "Nothing is lost yet if no money or documents changed hands. Verify the company through its own website, ask for a video interview and a corporate email address, and treat refusal as your answer. If anything feels off, block the number and report the original profile on LinkedIn.",
+  },
 ];
 
 export default function WhatsappSwitchPlaybook() {
@@ -68,6 +84,8 @@ export default function WhatsappSwitchPlaybook() {
             </ul>
           </div>
         </section>
+
+        <PlaybookFaq items={FAQS} />
 
         <aside
           className="mt-12 rounded-[var(--radius-card)] border border-line bg-surface/95 p-6 sm:p-7"
