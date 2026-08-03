@@ -41,15 +41,27 @@ function sanitizeImage(raw: unknown): ScanImage | null {
   return { media_type: r.media_type as ScanImage["media_type"], data };
 }
 
-function sanitizeInput(raw: unknown): { input: UserInput; image: ScanImage | null } | null {
+const MAX_IMAGES = 3;
+// Combined budget across all screenshots — stays under Vercel's 4.5MB body cap.
+const MAX_TOTAL_IMAGE_B64 = 3_400_000;
+
+function sanitizeInput(raw: unknown): { input: UserInput; images: ScanImage[] } | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  const image = sanitizeImage(r.image);
+  const rawImages = Array.isArray(r.images) ? r.images : r.image ? [r.image] : [];
+  const images: ScanImage[] = [];
+  let imageBudget = MAX_TOTAL_IMAGE_B64;
+  for (const candidate of rawImages.slice(0, MAX_IMAGES)) {
+    const img = sanitizeImage(candidate);
+    if (!img || img.data.length > imageBudget) continue;
+    imageBudget -= img.data.length;
+    images.push(img);
+  }
   const message = str(r.message, 6000) ?? "";
-  if (!message && !image) return null;
+  if (!message && images.length === 0) return null;
 
   const input: UserInput = { message };
-  if (image) input.hasImage = true;
+  if (images.length) input.hasImage = true;
   if (["linkedin", "email", "whatsapp", "other"].includes(r.contactSource as string))
     input.contactSource = r.contactSource as UserInput["contactSource"];
   input.claimedCompany = str(r.claimedCompany);
@@ -76,7 +88,7 @@ function sanitizeInput(raw: unknown): { input: UserInput; image: ScanImage | nul
       linkedin.mutualConnections = li.mutualConnections as "yes" | "no" | "unknown";
     if (Object.values(linkedin).some((v) => v !== undefined)) input.linkedin = linkedin;
   }
-  return { input, image };
+  return { input, images };
 }
 
 export async function POST(req: NextRequest) {
@@ -89,7 +101,7 @@ export async function POST(req: NextRequest) {
   const parsed = sanitizeInput(body);
   if (!parsed)
     return NextResponse.json({ error: "message or screenshot required" }, { status: 400 });
-  const { image } = parsed;
+  const { images } = parsed;
   let enriched = applyExtractedContacts(parsed.input);
 
   // Rate-limit only after validation so junk POSTs don't burn the budget.
@@ -111,14 +123,14 @@ export async function POST(req: NextRequest) {
 
   if (classifierUsed) {
     const userContent: Anthropic.ContentBlockParam[] = [];
-    if (image)
+    for (const img of images)
       userContent.push({
         type: "image",
-        source: { type: "base64", media_type: image.media_type, data: image.data },
+        source: { type: "base64", media_type: img.media_type, data: img.data },
       });
     userContent.push({
       type: "text",
-      text: enriched.message || "(no typed text — read the message from the screenshot)",
+      text: enriched.message || "(no typed text — read the conversation from the screenshots)",
     });
 
     const attempt = async () => {
@@ -196,7 +208,7 @@ export async function POST(req: NextRequest) {
     bumpDurableScan({
       riskLevel: report.risk_level,
       classifierFailed,
-      imageUsed: Boolean(image),
+      imageUsed: images.length > 0,
     })
   );
   console.log(
@@ -208,7 +220,7 @@ export async function POST(req: NextRequest) {
       linkedin: report.is_linkedin,
       source: enriched.contactSource ?? null,
       ipHash,
-      image: Boolean(image),
+      image: images.length,
       classifierUsed,
       classifierFailed,
       classifierError,

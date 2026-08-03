@@ -45,12 +45,16 @@ const SCAN_STEPS = [
 ] as const;
 
 const SCAN_STEPS_IMAGE = [
-  "Reading the screenshot",
+  "Reading the screenshots",
   "Checking wording patterns",
   "Checking domains and links",
 ] as const;
 
 type AttachedImage = { dataUrl: string; b64: string };
+
+const MAX_IMAGES = 3;
+// Mirrors the server's combined budget (stays under the request body cap).
+const MAX_TOTAL_B64 = 3_300_000;
 
 /** Downscale + re-encode to JPEG client-side: keeps uploads small, bounds the
  * vision-token cost per scan, and strips metadata from the original file. */
@@ -120,7 +124,7 @@ export default function ScanForm() {
   const [linkedin, setLinkedin] = useState<LinkedInState>(EMPTY_LINKEDIN);
   const [leftPlatform, setLeftPlatform] = useState<"" | "yes" | "no" | "unknown">("");
   const [harmDone, setHarmDone] = useState<"" | "none" | "money" | "id" | "both">("");
-  const [image, setImage] = useState<AttachedImage | null>(null);
+  const [images, setImages] = useState<AttachedImage[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -152,20 +156,38 @@ export default function ScanForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function attachImage(file: File | null | undefined) {
-    if (!file) return;
+  async function attachImages(files: Array<File | null | undefined>) {
     setImageError(null);
-    try {
-      const prepared = await prepareImage(file);
-      if (!prepared) {
-        setImageError("Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.");
-        return;
+    for (const file of files) {
+      if (!file) continue;
+      let nextError: string | null = null;
+      let prepared: AttachedImage | null = null;
+      try {
+        prepared = await prepareImage(file);
+        if (!prepared)
+          nextError = "Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.";
+      } catch {
+        nextError = "Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.";
       }
-      setImage(prepared);
-      if (formError) setFormError(null);
-    } catch {
-      setImageError("Couldn't read that image — try a JPG, PNG, or screenshot under ~8 MB.");
+      if (!prepared) {
+        setImageError(nextError);
+        continue;
+      }
+      const image = prepared;
+      setImages((prev) => {
+        if (prev.length >= MAX_IMAGES) {
+          setImageError(`Up to ${MAX_IMAGES} screenshots per scan — remove one to add another.`);
+          return prev;
+        }
+        const total = prev.reduce((n, i) => n + i.b64.length, 0) + image.b64.length;
+        if (total > MAX_TOTAL_B64) {
+          setImageError("Those screenshots are too large together — try removing one.");
+          return prev;
+        }
+        return [...prev, image];
+      });
     }
+    if (formError) setFormError(null);
   }
 
   const extracted = useMemo(() => extractContactsFromMessage(message), [message]);
@@ -200,7 +222,7 @@ export default function ScanForm() {
   }
 
   async function scan() {
-    if (!message.trim() && !image) {
+    if (!message.trim() && images.length === 0) {
       setFormError("Paste the recruiter's message or attach a screenshot to continue.");
       messageRef.current?.focus();
       return;
@@ -211,16 +233,10 @@ export default function ScanForm() {
     }
     setFormError(null);
 
-    const payload: UserInput & { image?: { media_type: string; data: string } } = buildPayload(
-      message,
-      contactSource,
-      claimedCompany,
-      deeper,
-      linkedin,
-      leftPlatform,
-      harmDone
-    );
-    if (image) payload.image = { media_type: "image/jpeg", data: image.b64 };
+    const payload: UserInput & { images?: Array<{ media_type: string; data: string }> } =
+      buildPayload(message, contactSource, claimedCompany, deeper, linkedin, leftPlatform, harmDone);
+    if (images.length)
+      payload.images = images.map((i) => ({ media_type: "image/jpeg", data: i.b64 }));
     setLoading(true);
     setError(null);
     setReport(null);
@@ -277,7 +293,7 @@ export default function ScanForm() {
     setClaimedCompany(EXAMPLE.claimedCompany);
     setContactSource(EXAMPLE.contactSource);
     setDeeper(syncExtractedIntoDeeper(EXAMPLE.message, EMPTY_DEEPER));
-    setImage(null);
+    setImages([]);
     setImageError(null);
     setReport(null);
     setError(null);
@@ -293,7 +309,7 @@ export default function ScanForm() {
     setLinkedin(EMPTY_LINKEDIN);
     setLeftPlatform("");
     setHarmDone("");
-    setImage(null);
+    setImages([]);
     setImageError(null);
     setReport(null);
     setShareToken(null);
@@ -305,13 +321,11 @@ export default function ScanForm() {
     });
   }
 
-  const showChecklist =
-    report &&
-    (report.risk_level === "insufficient_evidence" ||
-      (report.confidence === "low" && thinSubmission));
-
+  // The report says exactly which inputs would firm up the verdict; the
+  // channel-generic list is only a fallback for older cached responses.
   const checklistItems =
-    contactSource === "email"
+    report?.missing_info ??
+    (contactSource === "email"
       ? [
           "Add the sender's From: email address",
           "Confirm any link in the paste is selected",
@@ -333,7 +347,14 @@ export default function ScanForm() {
               "Add a sender email or link",
               "Add the company name",
               "Scan again with the fuller message",
-            ];
+            ]);
+
+  const showChecklist =
+    report &&
+    (report.missing_info?.length
+      ? report.risk_level === "insufficient_evidence" || report.confidence === "low"
+      : report.risk_level === "insufficient_evidence" ||
+        (report.confidence === "low" && thinSubmission));
 
   const channelMeta = contactSource ? CHANNEL_META[contactSource] : null;
 
@@ -350,7 +371,7 @@ export default function ScanForm() {
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <label htmlFor="message" className="text-sm font-medium text-ink">
-              Paste the message — or attach a screenshot
+              Paste the message or whole conversation — or attach screenshots
               <span className="ml-0.5 text-accent" aria-hidden="true">
                 *
               </span>
@@ -366,7 +387,7 @@ export default function ScanForm() {
           <textarea
             id="message"
             ref={messageRef}
-            required={!image}
+            required={images.length === 0}
             value={message}
             onChange={(e) => {
               const next = e.target.value;
@@ -375,16 +396,16 @@ export default function ScanForm() {
               if (formError) setFormError(null);
             }}
             onPaste={(e) => {
-              const item = Array.from(e.clipboardData.items).find((i) =>
+              const items = Array.from(e.clipboardData.items).filter((i) =>
                 i.type.startsWith("image/")
               );
-              if (item) {
+              if (items.length) {
                 e.preventDefault();
-                attachImage(item.getAsFile());
+                attachImages(items.map((i) => i.getAsFile()));
               }
             }}
             rows={5}
-            placeholder="The full message or conversation — or attach a screenshot below."
+            placeholder="The full conversation works best — every message, in order. Or attach up to 3 screenshots below."
             className="mt-1.5 w-full resize-y rounded-[var(--radius-input)] border border-line bg-bg px-3 py-2.5 text-base leading-relaxed text-ink placeholder:text-muted sm:text-[15px]"
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -392,40 +413,49 @@ export default function ScanForm() {
               ref={fileRef}
               type="file"
               accept="image/*"
+              multiple
               className="hidden"
               onChange={(e) => {
-                attachImage(e.target.files?.[0]);
+                attachImages(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
-            {image ? (
-              <span className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-accent-ink">
+            {images.map((img, idx) => (
+              <span
+                key={img.b64.slice(0, 24) + idx}
+                className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-accent-ink"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={image.dataUrl}
-                  alt="Attached screenshot preview"
+                  src={img.dataUrl}
+                  alt={`Attached screenshot ${idx + 1} preview`}
                   className="h-6 w-6 rounded-[3px] object-cover"
                 />
-                Screenshot attached
+                Screenshot {images.length > 1 ? idx + 1 : "attached"}
                 <button
                   type="button"
-                  onClick={() => setImage(null)}
-                  aria-label="Remove screenshot"
+                  onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={`Remove screenshot ${idx + 1}`}
                   className="text-muted transition-colors hover:text-ink"
                 >
                   ✕
                 </button>
               </span>
-            ) : (
+            ))}
+            {images.length < MAX_IMAGES && (
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 className="min-h-9 rounded-[var(--radius-pill)] border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent hover:text-accent-ink"
               >
-                + Attach a screenshot
+                {images.length === 0 ? "+ Attach screenshots" : "+ Add another"}
               </button>
             )}
-            <span className="text-xs text-muted">or paste an image straight into the box</span>
+            <span className="text-xs text-muted">
+              {images.length === 0
+                ? "or paste images straight into the box — a whole chat across a few screenshots is fine"
+                : `${images.length}/${MAX_IMAGES} attached`}
+            </span>
           </div>
           {imageError && (
             <p className="mt-2 text-sm text-[var(--r-high)]" role="alert">
@@ -528,14 +558,14 @@ export default function ScanForm() {
 
         <button
           type="submit"
-          disabled={loading || (!message.trim() && !image)}
+          disabled={loading || (!message.trim() && images.length === 0)}
           className="mt-5 w-full rounded-[var(--radius-input)] bg-accent px-4 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-50 sm:py-3"
         >
           {loading ? "Scanning\u2026" : "Scan this approach"}
         </button>
 
         <p className="mt-4 text-xs leading-relaxed text-muted">
-          Message text and any screenshot go once to Anthropic (Claude). Nothing is stored.{" "}
+          Message text and any screenshots go once to Anthropic (Claude). Nothing is stored.{" "}
           <a href="/privacy" className="text-accent-ink underline decoration-line underline-offset-2">
             Privacy
           </a>
@@ -550,7 +580,7 @@ export default function ScanForm() {
         >
           <p className="text-sm font-medium text-ink">Scanning…</p>
           <ol className="mt-3 space-y-1.5">
-            {(image ? SCAN_STEPS_IMAGE : SCAN_STEPS).map((step, i) => (
+            {(images.length ? SCAN_STEPS_IMAGE : SCAN_STEPS).map((step, i) => (
               <li
                 key={step}
                 className={`text-sm ${i <= scanStep ? "text-ink" : "text-muted"}`}
@@ -586,7 +616,11 @@ export default function ScanForm() {
           <ResultCard report={report} shareToken={shareToken ?? undefined} />
           {showChecklist && (
             <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface px-4 py-4">
-              <p className="text-sm font-medium text-ink">Raise confidence — then scan again</p>
+              <p className="text-sm font-medium text-ink">
+                {report.missing_info?.length
+                  ? "What would firm this verdict up"
+                  : "Raise confidence — then scan again"}
+              </p>
               <ul className="mt-2 space-y-1.5 text-sm text-muted">
                 {checklistItems.map((item) => (
                   <li key={item} className="flex gap-2">
@@ -602,7 +636,7 @@ export default function ScanForm() {
                 onClick={focusDetails}
                 className="mt-3 text-sm font-medium text-accent-ink underline decoration-line underline-offset-2"
               >
-                Jump to details
+                Add these details &amp; re-scan
               </button>
             </div>
           )}

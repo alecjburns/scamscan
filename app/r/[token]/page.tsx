@@ -99,6 +99,22 @@ export default async function SharedReportPage({ params }: { params: Promise<{ t
               </div>
             )}
 
+            {shared.report.suggested_reply && (
+              <div className="mt-6 rounded-[var(--radius-input)] border border-line bg-bg/60 px-3.5 py-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-accent-ink">
+                  {shared.report.suggested_reply.mode === "dont_reply"
+                    ? "What to say back: nothing"
+                    : "What to say back"}
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                  {shared.report.suggested_reply.note}
+                </p>
+                <blockquote className="mt-3 rounded-[var(--radius-input)] border border-dashed border-line bg-surface px-3 py-2.5 text-[15px] leading-relaxed text-ink">
+                  &ldquo;{shared.report.suggested_reply.text}&rdquo;
+                </blockquote>
+              </div>
+            )}
+
             <div className="mt-6 border-t border-line pt-5">
               <h3 className="font-[family-name:var(--font-display)] text-sm font-medium tracking-wide text-ink">
                 What to do next

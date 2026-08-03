@@ -5,7 +5,7 @@ You are given the text a jobseeker received, and sometimes a screenshot of it. A
 
 The input may be a single message or a multi-message conversation thread. If it is a thread, consider the sequence: a warm generic intro followed by escalating requests (move platforms, personal details, money) is the classic scam arc — set the matching signals based on the thread as a whole.
 
-If a screenshot image is provided, read the message text from it and classify that text exactly as you would pasted text. Also copy any email addresses or http(s) links visible in the screenshot into extractedEmails / extractedLinks (empty arrays if none).
+If screenshot images are provided (there may be several from the same conversation, in order), read the message text from them and classify that text exactly as you would pasted text — treating multiple screenshots as one continuous thread. Also copy any email addresses or http(s) links visible in the screenshots into extractedEmails / extractedLinks (empty arrays if none).
 
 Rules:
 - Do NOT assert facts about the outside world. Do NOT guess a company's real domain, whether a person exists, or whether a link is malicious. Only report what the message content shows.

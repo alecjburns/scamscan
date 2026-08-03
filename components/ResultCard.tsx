@@ -59,8 +59,52 @@ function buildCopyText(report: Report): string {
   if (report.predicted_next) {
     lines.push("", `Their likely next move: ${report.predicted_next}`);
   }
+  if (report.suggested_reply) {
+    lines.push(
+      "",
+      report.suggested_reply.mode === "dont_reply"
+        ? "Best reply: none. If you must close the conversation:"
+        : "Suggested reply:",
+      `"${report.suggested_reply.text}"`
+    );
+  }
   lines.push("", "This is an aid, not proof a role is real or that a person is a scammer.");
   return lines.join("\n");
+}
+
+function SuggestedReplyCard({ reply }: { reply: NonNullable<Report["suggested_reply"]> }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyReply() {
+    try {
+      await navigator.clipboard.writeText(reply.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard denied */
+    }
+  }
+
+  return (
+    <div className="mt-6 rounded-[var(--radius-input)] border border-line bg-bg/60 px-3.5 py-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-accent-ink">
+        {reply.mode === "dont_reply" ? "What to say back: nothing" : "What to say back"}
+      </p>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted">{reply.note}</p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+        <blockquote className="flex-1 rounded-[var(--radius-input)] border border-dashed border-line bg-surface px-3 py-2.5 text-[15px] leading-relaxed text-ink">
+          &ldquo;{reply.text}&rdquo;
+        </blockquote>
+        <button
+          type="button"
+          onClick={copyReply}
+          className="min-h-10 shrink-0 rounded-[var(--radius-input)] border border-line px-3 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent-ink sm:min-h-0 sm:py-1.5"
+        >
+          {copied ? "Copied" : "Copy reply"}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function GuidanceLists({ report }: { report: Report }) {
@@ -264,6 +308,8 @@ export default function ResultCard({
           <p className="mt-1.5 text-[15px] leading-relaxed text-ink">{report.predicted_next}</p>
         </div>
       )}
+
+      {report.suggested_reply && <SuggestedReplyCard reply={report.suggested_reply} />}
 
       <GuidanceLists report={report} />
 

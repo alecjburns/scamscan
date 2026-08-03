@@ -20,6 +20,19 @@ export type Report = {
   classifier_failed?: boolean;
   /** Likely next step of the matched scam script — shown for some_concerns and up. */
   predicted_next?: string;
+  /** Copy-paste reply matched to the verdict (or a firm exit script when the
+   * best reply is none). */
+  suggested_reply?: SuggestedReply;
+  /** Specific inputs that would firm up the verdict — set when evidence is thin. */
+  missing_info?: string[];
+};
+export type SuggestedReply = {
+  /** dont_reply: safest is silence, text is an exit script for those already engaged. */
+  mode: "dont_reply" | "verify";
+  /** Why this is the right reply. */
+  note: string;
+  /** The copy-paste text itself. */
+  text: string;
 };
 export type Signals = {
   paymentOrEquipmentRequest?: boolean; cryptoDeposit?: boolean; taskJobMoneyTransfer?: boolean;

@@ -540,6 +540,77 @@ async function main() {
     JSON.stringify(s40)
   );
 
+  // 41. Dangerous verdicts advise silence, with an exit script attached
+  const r41 = await assess({ message: BENIGN }, { cryptoDeposit: true });
+  check(
+    "high/critical -> dont_reply exit script",
+    r41.suggested_reply?.mode === "dont_reply" &&
+      /won't be continuing/i.test(r41.suggested_reply.text),
+    JSON.stringify(r41.suggested_reply)
+  );
+
+  // 42. some_concerns -> verification-request reply naming the official domain
+  const r42 = await assess(
+    { message: BENIGN, companyWebsite: "https://acme.com", leftPlatform: "yes" },
+    {}
+  );
+  check(
+    "some_concerns -> verify reply with official domain",
+    r42.risk_level === "some_concerns" &&
+      r42.suggested_reply?.mode === "verify" &&
+      r42.suggested_reply.text.includes("@acme.com") &&
+      /video call/i.test(r42.suggested_reply.text),
+    JSON.stringify(r42.suggested_reply)
+  );
+
+  // 43. Low risk -> gentle verify reply; insufficient evidence -> no reply
+  const r43 = await assess(
+    { message: `${BENIGN} We'd like to schedule a first interview next week.` },
+    {}
+  );
+  const r43b = await assess({ message: "hi" }, {});
+  check(
+    "low risk verify reply / insufficient has none",
+    r43.suggested_reply?.mode === "verify" && r43b.suggested_reply === undefined,
+    `low=${r43.suggested_reply?.mode} insufficient=${String(r43b.suggested_reply)}`
+  );
+
+  // 44. Harm already done -> exit script even without a scary verdict
+  const r44 = await assess({ message: BENIGN, harmDone: "money" }, {});
+  check(
+    "harm done -> dont_reply regardless of level",
+    r44.suggested_reply?.mode === "dont_reply",
+    JSON.stringify(r44.suggested_reply)
+  );
+
+  // 45. Thin scans list the specific missing inputs; provided ones drop out
+  const r45 = await assess({ message: "hi" }, {});
+  const r45b = await assess(
+    { message: "hi", email: "anna@acme.com", contactSource: "linkedin" },
+    {}
+  );
+  check(
+    "missing_info lists gaps and respects provided fields",
+    Boolean(
+      r45.missing_info?.some((m) => /email/i.test(m)) &&
+        r45b.missing_info &&
+        !r45b.missing_info.some((m) => /sender's email/i.test(m)) &&
+        r45b.missing_info.some((m) => /linkedin/i.test(m))
+    ),
+    JSON.stringify({ a: r45.missing_info, b: r45b.missing_info })
+  );
+
+  // 46. Confident dangerous verdicts don't nag for more info
+  const r46 = await assess(
+    { message: BENIGN, email: "x@a.com", companyWebsite: "https://b.com" },
+    { cryptoDeposit: true, platformSwitchPressure: true }
+  );
+  check(
+    "confident verdicts skip missing_info",
+    r46.missing_info === undefined,
+    JSON.stringify(r46.missing_info)
+  );
+
   console.log(failures ? `\n${failures} failure(s)` : "\nAll acceptance checks passed");
   process.exit(failures ? 1 : 0);
 }

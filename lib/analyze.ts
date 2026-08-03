@@ -1,4 +1,4 @@
-import { Report, Finding, Signals, UserInput, RiskLevel, Confidence } from "./types";
+import { Report, Finding, Signals, UserInput, RiskLevel, Confidence, SuggestedReply } from "./types";
 import { scoreLinkedIn } from "./linkedin";
 import { isLikelyAgencyDomain } from "./agencies";
 import { inspectLinks } from "./links";
@@ -287,7 +287,70 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     checks_run,
     classifier_failed: Boolean(signals.classifierFailed) || undefined,
     predicted_next: predictNextMove(risk_level, signals, concerning),
+    suggested_reply: buildSuggestedReply(risk_level, input, officialDom),
+    missing_info: buildMissingInfo(risk_level, confidence, input, hasLinkedInAnswers),
   };
+}
+
+/** Deterministic copy-paste reply matched to the verdict. For dangerous
+ * verdicts the advice is silence, with a firm exit script for people already
+ * mid-conversation who feel they must send something. */
+function buildSuggestedReply(
+  level: RiskLevel,
+  input: UserInput,
+  officialDom?: string
+): SuggestedReply | undefined {
+  const harmed = input.harmDone && input.harmDone !== "none";
+  if (level === "critical_risk" || level === "high_risk" || harmed) {
+    return {
+      mode: "dont_reply",
+      note: harmed
+        ? "Don't negotiate or explain — anything you send will be used to keep you engaged. If you want to close the conversation before blocking, send only this:"
+        : "The safest reply is no reply — answering confirms you're a live, reachable target. Block and report instead. If you're mid-conversation and want to close it first, send only this:",
+      text: "I won't be continuing with this process, and I don't consent to further contact. Please delete my details.",
+    };
+  }
+  if (level === "some_concerns") {
+    const domainAsk = officialDom
+      ? `from your company email address (@${officialDom})`
+      : "from your company's official email domain";
+    return {
+      mode: "verify",
+      note: "A verification request a real recruiter can meet in minutes — and a scammer usually won't. Send it and judge the reaction: deflection or urgency is your answer.",
+      text: `Before we go any further, could you resend the role details ${domainAsk} and set up a short video call? I don't move to other messaging apps or share personal documents until a role is verified.`,
+    };
+  }
+  if (level === "low_apparent_risk") {
+    return {
+      mode: "verify",
+      note: "Nothing alarming was found, but a real recruiter won't mind you verifying — this result isn't proof the role is real.",
+      text: `Thanks for reaching out. Before I proceed, could you point me to this role on your official careers page${officialDom ? ` (${officialDom})` : ""} or confirm the details from your company email address?`,
+    };
+  }
+  return undefined;
+}
+
+/** Specific inputs that would firm up a thin verdict, most useful first.
+ * Drives the "add these and re-scan" panel instead of generic advice. */
+function buildMissingInfo(
+  level: RiskLevel,
+  confidence: Confidence,
+  input: UserInput,
+  hasLinkedInAnswers: boolean
+): string[] | undefined {
+  if (level !== "insufficient_evidence" && confidence !== "low") return undefined;
+  const missing: string[] = [];
+  if (!input.hasImage && (input.message?.trim().length ?? 0) < 120)
+    missing.push("The full message or conversation — not just a snippet");
+  if (!input.email) missing.push("The sender's email address (from the From: line or their signature)");
+  if (!input.applicationLink) missing.push("Any link they sent — application, booking, or portal");
+  if (!input.companyWebsite)
+    missing.push("The company's official website, so we can compare domains");
+  const isLinkedIn = input.contactSource === "linkedin" || Boolean(input.linkedin);
+  if (isLinkedIn && !hasLinkedInAnswers)
+    missing.push("Quick LinkedIn profile answers — verification badge, posts, mutual connections");
+  if (!input.claimedCompany) missing.push("The company name they claim to represent");
+  return missing.length ? missing.slice(0, 4) : undefined;
 }
 
 /** Deterministic "their likely next move" for concerning verdicts — turns a
