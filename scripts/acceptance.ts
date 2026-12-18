@@ -611,6 +611,164 @@ async function main() {
     JSON.stringify(r46.missing_info)
   );
 
+  // 47. Every link in a message is checked, not just the first
+  const r47 = await assess(
+    applyExtractedContacts({
+      message: "Info: https://www.acme.com/about — apply at https://hop.example/j/9 or https://xn--pple-43d.example/x",
+    }),
+    {}
+  );
+  check(
+    "later links in a message still get forensics",
+    r47.findings.concerning.some((c) => c.id === "link_redirects_elsewhere") &&
+      r47.findings.concerning.some((c) => c.id === "link_punycode"),
+    JSON.stringify(r47.findings.concerning.map((c) => c.id))
+  );
+
+  // 48. Several bad links collapse to one finding per type (no strong inflation)
+  const r48 = await assess(
+    { message: BENIGN, applicationLink: "https://bit.ly/a", extraLinks: ["https://tinyurl.com/b"] },
+    {}
+  );
+  check(
+    "multiple shorteners -> one soft finding",
+    r48.findings.concerning.filter((c) => c.id === "link_shortener").length === 1,
+    JSON.stringify(r48.findings.concerning.map((c) => c.id))
+  );
+
+  // 49. Lookalike hidden in a later contact is still critical
+  const r49 = await assess(
+    {
+      message: BENIGN,
+      companyWebsite: "acme.com",
+      email: "jo@acme.com",
+      extraLinks: ["https://acme-onboarding.com/start"],
+    },
+    {}
+  );
+  check(
+    "lookalike in an extra link -> critical",
+    r49.risk_level === "critical_risk",
+    `got ${r49.risk_level}`
+  );
+
+  // 50. Incidental links (calendly etc.) don't count against the sender
+  const r50 = await assess(
+    {
+      message: BENIGN,
+      companyWebsite: "acme.com",
+      email: "jo@acme.com",
+      extraLinks: ["https://calendly.com/jo/30min", "https://www.linkedin.com/in/jo"],
+    },
+    {}
+  );
+  check(
+    "neutral platform links add no concerns",
+    r50.findings.concerning.length === 0 && r50.risk_level === "low_apparent_risk",
+    JSON.stringify(r50.findings.concerning.map((c) => c.id))
+  );
+
+  // 51. Gmail sender claiming a company (no official site) -> webmail finding
+  const r51 = await assess({ message: BENIGN, email: "acme.hr.team@gmail.com", claimedCompany: "Acme Corp" }, {});
+  check(
+    "webmail sender with company claim -> soft finding",
+    r51.findings.concerning.some((c) => c.id === "webmail_sender"),
+    JSON.stringify(r51.findings.concerning.map((c) => c.id))
+  );
+  const r51b = await assess(
+    { message: BENIGN, email: "acme.hr.team@gmail.com" },
+    { companyNamed: "Acme" }
+  );
+  check(
+    "company named in message also triggers webmail check",
+    r51b.findings.concerning.some((c) => c.id === "webmail_sender"),
+    JSON.stringify(r51b.findings.concerning.map((c) => c.id))
+  );
+  const r51c = await assess({ message: BENIGN, email: "acme@gmail.com", companyWebsite: "acme.com" }, {});
+  check(
+    "webmail vs official site explains it's personal email",
+    r51c.findings.concerning.some((c) => c.id.startsWith("strong_domain_mismatch") && /free personal email/.test(c.explanation)),
+    JSON.stringify(r51c.findings.concerning)
+  );
+
+  // 52. Company name vs contact domain, without an official site
+  const r52 = await assess(
+    { message: BENIGN, email: "hr@deloitte-careers-hr.com", claimedCompany: "Deloitte" },
+    {}
+  );
+  check(
+    "domain containing company name -> strong lookalike",
+    r52.risk_level === "some_concerns" &&
+      r52.findings.concerning.some((c) => c.id === "company_name_lookalike"),
+    `${r52.risk_level} ${JSON.stringify(r52.findings.concerning.map((c) => c.id))}`
+  );
+  const r52b = await assess(
+    { message: BENIGN, email: "jo@amazon.com", claimedCompany: "Amazon Web Services" },
+    {}
+  );
+  check(
+    "plain company domain matches multi-word name",
+    !r52b.findings.concerning.some((c) => /company_name/.test(c.id)),
+    JSON.stringify(r52b.findings.concerning.map((c) => c.id))
+  );
+  const r52c = await assess(
+    { message: BENIGN, email: "jo@talentbridge-global.com", claimedCompany: "Acme Corp" },
+    {}
+  );
+  check(
+    "agency-like domain is not flagged as unrelated to the company",
+    !r52c.findings.concerning.some((c) => c.id === "company_name_unrelated"),
+    JSON.stringify(r52c.findings.concerning.map((c) => c.id))
+  );
+  const r52d = await assess(
+    { message: BENIGN, email: "jo@northwindmail.com", claimedCompany: "Acme Corp" },
+    {}
+  );
+  check(
+    "unrelated non-agency domain -> company_name_unrelated",
+    r52d.findings.concerning.some((c) => c.id === "company_name_unrelated"),
+    JSON.stringify(r52d.findings.concerning.map((c) => c.id))
+  );
+
+  // 53. New scam types are hard overrides
+  for (const [key, id] of [
+    ["fakeCheckOrOverpayment", "override_fake_check"],
+    ["reshippingOrPackageHandling", "override_reshipping"],
+    ["moneyMuleProcessing", "override_mule"],
+  ] as const) {
+    const r = await assess({ message: BENIGN }, { [key]: true });
+    check(
+      `${key} -> high_risk with prediction`,
+      r.risk_level === "high_risk" && r.findings.concerning.some((c) => c.id === id) && Boolean(r.predicted_next),
+      `got ${r.risk_level}`
+    );
+  }
+
+  // 54. Chat-app link is a strong signal
+  const r54 = await assess(applyExtractedContacts({ message: `${BENIGN} Message me here: https://wa.me/15551234567` }), {});
+  check(
+    "wa.me link -> chat_app_link strong",
+    r54.risk_level === "some_concerns" && r54.findings.concerning.some((c) => c.id === "chat_app_link"),
+    `${r54.risk_level} ${JSON.stringify(r54.findings.concerning.map((c) => c.id))}`
+  );
+
+  // 54b. A chat link isn't the "application link" and isn't a hidden redirect
+  const e54 = applyExtractedContacts({
+    message: "Chat https://wa.me/15551234567 or apply https://jobs.acme.com/1",
+    applicationLink: undefined as string | undefined,
+  });
+  const r54b = await assess({ ...e54, email: "x@gmail.com" }, {});
+  check(
+    "chat link not primary, not a redirect, no domain-disagree noise",
+    (e54.applicationLink ?? "").includes("acme.com") &&
+      !r54b.findings.concerning.some((c) => c.id === "link_redirects_elsewhere"),
+    JSON.stringify({ link: e54.applicationLink, ids: r54b.findings.concerning.map((c) => c.id) })
+  );
+
+  // 55. Classifier companyNamed is sanitised
+  const s55 = sanitizeSignals({ companyNamed: "Acme <script>alert(1)</script> Ltd" });
+  check("companyNamed stripped of markup", !/[<>()]/.test(s55.companyNamed ?? "<"), s55.companyNamed);
+
   console.log(failures ? `\n${failures} failure(s)` : "\nAll acceptance checks passed");
   process.exit(failures ? 1 : 0);
 }

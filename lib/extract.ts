@@ -1,3 +1,5 @@
+import { CHAT_APP_DOMAINS, NEUTRAL_PLATFORMS } from "./webmail";
+
 /** Pull emails/URLs out of pasted recruiter text so users don't re-type them. */
 
 const EMAIL_RE =
@@ -27,15 +29,55 @@ export function extractContactsFromMessage(message: string): {
   return { emails, links };
 }
 
-/** Fill missing email/link on the input from the pasted message body. */
+const MAX_EXTRA = 4;
+
+/** Merge more contacts into the input: the first fills a missing primary
+ * email/link, the rest go to extraEmails/extraLinks (deduped, capped). */
+export function mergeContacts<T extends {
+  email?: string;
+  applicationLink?: string;
+  extraEmails?: string[];
+  extraLinks?: string[];
+}>(input: T, emails: string[], links: string[]): T {
+  const next = { ...input };
+  const merge = (primary: string | undefined, current: string[] | undefined, found: string[]) => {
+    const all = [...(current ?? []), ...found];
+    let p = primary;
+    if (!p && all.length) p = all.shift();
+    const key = (x: string) => x.trim().toLowerCase();
+    const seen = new Set(p ? [key(p)] : []);
+    const extras = all.filter((x) => !seen.has(key(x)) && seen.add(key(x))).slice(0, MAX_EXTRA);
+    return { p, extras: extras.length ? extras : undefined };
+  };
+  const e = merge(next.email, next.extraEmails, emails);
+  next.email = e.p;
+  next.extraEmails = e.extras;
+  const l = merge(next.applicationLink, next.extraLinks, links);
+  next.applicationLink = l.p;
+  next.extraLinks = l.extras;
+  return next;
+}
+
+/** Fill missing email/link on the input from the pasted message body, and keep
+ * every other contact in it so each one gets checked too. */
 export function applyExtractedContacts<T extends {
   message: string;
   email?: string;
   applicationLink?: string;
+  extraEmails?: string[];
+  extraLinks?: string[];
 }>(input: T): T {
   const { emails, links } = extractContactsFromMessage(input.message);
-  const next = { ...input };
-  if (!next.email && emails[0]) next.email = emails[0];
-  if (!next.applicationLink && links[0]) next.applicationLink = links[0];
-  return next;
+  // Prefer a real application link as primary over chat/scheduling links.
+  const incidental = (l: string) => {
+    try {
+      const host = new URL(l).hostname.replace(/^www\./, "");
+      const reg = host.split(".").slice(-2).join(".");
+      return CHAT_APP_DOMAINS.has(host) || CHAT_APP_DOMAINS.has(reg) || NEUTRAL_PLATFORMS.has(reg);
+    } catch {
+      return false;
+    }
+  };
+  const ordered = [...links.filter((l) => !incidental(l)), ...links.filter(incidental)];
+  return mergeContacts(input, emails, ordered);
 }

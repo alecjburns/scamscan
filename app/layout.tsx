@@ -43,6 +43,10 @@ export const metadata: Metadata = {
     title,
     description,
   },
+  // Google Search Console ownership check (the HTML-tag method's content value).
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+    : {}),
   robots: { index: true, follow: true },
 };
 

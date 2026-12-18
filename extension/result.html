@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ScamScan</title>
+  <link rel="stylesheet" href="scan.css">
+</head>
+<body data-mode="window">
+  <header class="top">
+    <img src="icons/icon32.png" width="20" height="20" alt="">
+    <h1>ScamScan</h1>
+    <span class="tag">Recruiter message check</span>
+  </header>
+
+  <form id="scan-form" autocomplete="off">
+    <label for="message" class="field-label">Message from the recruiter</label>
+    <textarea id="message" rows="7" maxlength="6000"
+      placeholder="Paste or select the recruiter's message, then press Scan."></textarea>
+    <div class="row">
+      <label for="source" class="field-label inline">Where did they contact you?</label>
+      <select id="source">
+        <option value="linkedin">LinkedIn</option>
+        <option value="email">Email</option>
+        <option value="whatsapp">WhatsApp</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+    <div class="row actions">
+      <span id="count" class="muted small">0 / 6000</span>
+      <button type="submit" id="scan-btn" class="primary">Scan</button>
+    </div>
+    <p class="muted small privacy">Text is sent once to ScamScan for analysis and isn't stored.</p>
+  </form>
+
+  <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+  <section id="result" hidden>
+    <div id="verdict" class="verdict"></div>
+    <p id="verdict-note" class="muted small" hidden></p>
+    <p id="confidence" class="muted small"></p>
+    <p id="action" class="action"></p>
+
+    <div id="concerns-wrap" hidden>
+      <h2>What stood out in this interaction</h2>
+      <ul id="concerns"></ul>
+    </div>
+
+    <div id="reply-wrap" hidden>
+      <h2>Suggested reply</h2>
+      <p id="reply-note" class="muted small" hidden></p>
+      <pre id="reply-text" class="reply"></pre>
+      <button type="button" id="copy-btn" class="secondary">Copy reply</button>
+    </div>
+
+    <a id="full-link" class="full-link" target="_blank" rel="noopener" hidden>See full result &rarr;</a>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="shared.js"></script>
+  <script src="scan.js"></script>
+</body>
+</html>

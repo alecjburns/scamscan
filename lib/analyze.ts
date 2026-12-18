@@ -2,6 +2,7 @@ import { Report, Finding, Signals, UserInput, RiskLevel, Confidence, SuggestedRe
 import { scoreLinkedIn } from "./linkedin";
 import { isLikelyAgencyDomain } from "./agencies";
 import { inspectLinks } from "./links";
+import { CHAT_APP_DOMAINS, NEUTRAL_PLATFORMS, WEBMAIL_DOMAINS } from "./webmail";
 
 const normalise = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -55,6 +56,38 @@ function isLookalike(suspect: string, official: string): boolean {
   return false;
 }
 
+const COMPANY_SUFFIXES =
+  /\b(inc|incorporated|llc|ltd|limited|plc|corp|corporation|co|company|group|holdings|gmbh|sa|ag|bv|pty|the)\b\.?/gi;
+
+/** Normalised forms of a claimed company name to compare against domains:
+ * the full name and its first word, e.g. "Amazon Web Services" →
+ * ["amazonwebservices", "amazon"]. Short names are skipped as too noisy. */
+function brandKeys(company?: string): string[] {
+  if (!company) return [];
+  const words = company.replace(COMPANY_SUFFIXES, " ").split(/\s+/).map(normalise).filter(Boolean);
+  const keys = [words.join(""), words[0] ?? ""].filter((k) => k.length >= 4);
+  return [...new Set(keys)];
+}
+
+type NameMatch = "match" | "lookalike" | "unrelated";
+
+function compareToBrand(domain: string, brands: string[]): NameMatch {
+  const reg = registrableDomain(domain);
+  const label = normalise(reg.split(".")[0]);
+  const sub = normalise(domain.slice(0, domain.length - reg.length));
+  if (brands.some((b) => label === b || (label.length >= 4 && b.includes(label)))) return "match";
+  if (
+    brands.some(
+      (b) =>
+        label.includes(b) ||
+        sub.includes(b) ||
+        (b.length >= 5 && Math.abs(label.length - b.length) <= 3 && levenshtein(label, b) <= 2)
+    )
+  )
+    return "lookalike";
+  return "unrelated";
+}
+
 async function domainAgeDays(domain: string): Promise<number|null> {
   try {
     const r = await fetch(`https://rdap.org/domain/${registrableDomain(domain)}`, {
@@ -92,6 +125,9 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     [signals.cryptoDeposit,"override_crypto","cryptoDeposit","You were asked to deposit or transfer cryptocurrency."],
     [signals.taskJobMoneyTransfer,"override_task","taskJobMoneyTransfer","The role involves moving money or topping up an account to earn — a classic task-scam structure."],
     [signals.credentialOrSoftwareRequest,"override_cred","credentialOrSoftwareRequest","You were asked to install software, open a protected file, or hand over login details."],
+    [signals.fakeCheckOrOverpayment,"override_fake_check","fakeCheckOrOverpayment","You were sent (or promised) a cheque or payment to deposit and spend or pass on — the cheque bounces later and the money you sent is gone."],
+    [signals.reshippingOrPackageHandling,"override_reshipping","reshippingOrPackageHandling","The job is receiving and forwarding parcels from home — reshipping roles are commonly used to move goods bought with stolen cards."],
+    [signals.moneyMuleProcessing,"override_mule","moneyMuleProcessing","The job is receiving money into your own account and passing it on — this is money-mule work, which can leave you legally liable."],
   ];
   for (const [hit,id,key,msg] of overrides) if (hit) concerning.push({ id, explanation: `${msg}${quote(key)}` });
 
@@ -99,6 +135,19 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
   const emailDom = domainOf(input.email);
   const linkDom = domainOf(input.applicationLink);
   const contactDoms = [...new Set([emailDom, linkDom].filter((d): d is string => Boolean(d)))];
+  // Every other email/link found in the message or screenshots.
+  const extraDoms = [
+    ...new Set(
+      [...(input.extraEmails ?? []), ...(input.extraLinks ?? [])]
+        .map(domainOf)
+        .filter((d): d is string => Boolean(d) && !contactDoms.includes(d!))
+    ),
+  ];
+  const allDoms = [...contactDoms, ...extraDoms];
+  const isWebmail = (d: string) => WEBMAIL_DOMAINS.has(registrableDomain(d));
+  const isNeutral = (d: string) => NEUTRAL_PLATFORMS.has(registrableDomain(d));
+  const isChatApp = (d: string) => CHAT_APP_DOMAINS.has(registrableDomain(d)) || CHAT_APP_DOMAINS.has(d);
+  const companyClaim = input.claimedCompany || signals.companyNamed;
 
   if (officialDom || contactDoms.length) {
     checks_run.push(
@@ -127,10 +176,32 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
       } else {
         concerning.push({
           id: `strong_domain_mismatch_${contactDom}`,
-          explanation: `The email/link domain "${contactDom}" doesn't match the company's site "${officialDom}".`,
+          explanation: isWebmail(contactDom)
+            ? `"${contactDom}" is a free personal email service, not the company's domain "${officialDom}" — company recruiters normally write from their work address.`
+            : `The email/link domain "${contactDom}" doesn't match the company's site "${officialDom}".`,
         });
       }
     }
+    // Other contacts in the message: lookalikes are critical, other unrelated
+    // domains are context only (messages often carry incidental links).
+    const otherDoms: string[] = [];
+    for (const d of extraDoms) {
+      if (isLookalike(d, officialDom))
+        concerning.push({
+          id: `override_lookalike_${d}`,
+          explanation: `Another contact in the message, "${d}", imitates the company's site "${officialDom}".`,
+        });
+      else if (
+        normalise(registrableDomain(d)) !== normalise(registrableDomain(officialDom)) &&
+        !isNeutral(d) && !isChatApp(d) && !isLikelyAgencyDomain(d)
+      )
+        otherDoms.push(d);
+    }
+    if (otherDoms.length)
+      softExtra.push({
+        id: "other_domains_mismatch",
+        explanation: `The message also points to ${otherDoms.map((d) => `"${d}"`).join(", ")}, which ${otherDoms.length > 1 ? "don't" : "doesn't"} match the company's site "${officialDom}".`,
+      });
     if (anyMatch && !concerning.some((c) => c.id.startsWith("override_lookalike")))
       positive.push({ id: "domain_match", explanation: "At least one contact domain matches the company's official site." });
   } else if (!officialDom && contactDoms.length) {
@@ -141,7 +212,10 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
   }
 
   // Email and application-link domains disagree with each other
-  if (emailDom && linkDom && normalise(registrableDomain(emailDom)) !== normalise(registrableDomain(linkDom))) {
+  if (
+    emailDom && linkDom && !isChatApp(linkDom) && !isNeutral(linkDom) &&
+    normalise(registrableDomain(emailDom)) !== normalise(registrableDomain(linkDom))
+  ) {
     if (!isLookalike(emailDom, linkDom)) {
       softExtra.push({
         id: "contact_domains_disagree",
@@ -150,17 +224,56 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     }
   }
 
+  // Free webmail sender claiming to represent a company (no official site to
+  // compare against — with one, the domain mismatch above already covers it).
+  const webmailSenders = [emailDom, ...(input.extraEmails ?? []).map(domainOf)].filter(
+    (d): d is string => Boolean(d) && isWebmail(d!)
+  );
+  if (!officialDom && companyClaim && webmailSenders.length) {
+    softExtra.push({
+      id: "webmail_sender",
+      explanation: `The sender claims to represent "${companyClaim}" but writes from a free personal email service ("${webmailSenders[0]}"). Company recruiters normally use their work address — ask them to email you from it.`,
+    });
+  }
+
+  // Claimed company name vs contact domains (only without an official site,
+  // which is the stronger comparison). Purely string-based: we never assume
+  // what the company's real domain is.
+  const brands = brandKeys(companyClaim);
+  const nameDoms = allDoms.filter((d) => !isWebmail(d) && !isNeutral(d) && !isChatApp(d));
+  if (!officialDom && brands.length && nameDoms.length) {
+    checks_run.push(`Contact domains against the company name "${companyClaim}"`);
+    const verdicts = nameDoms.map((d) => [d, compareToBrand(d, brands)] as const);
+    const lookalikes = verdicts.filter(([, v]) => v === "lookalike").map(([d]) => d);
+    const unrelated = verdicts
+      .filter(([d, v]) => v === "unrelated" && !isLikelyAgencyDomain(d))
+      .map(([d]) => d);
+    if (lookalikes.length)
+      softExtra.push({
+        id: "name_lookalike_pending",
+        explanation: `The domain ${lookalikes.map((d) => `"${d}"`).join(", ")} contains the name "${companyClaim}" but isn't a plain company domain — scammers often register look-alikes like this. Find the company's real site yourself and add it to compare.`,
+      });
+    else if (unrelated.length && !verdicts.some(([, v]) => v === "match"))
+      softExtra.push({
+        id: "company_name_unrelated",
+        explanation: `None of the contact domains (${unrelated.map((d) => `"${d}"`).join(", ")}) relate to the company they claim to represent ("${companyClaim}"). That can be a recruiting agency — or an impersonation.`,
+      });
+  }
+
   let hasHardOverride = concerning.some((c) => c.id.startsWith("override_"));
 
   // Link forensics: shorteners, punycode, hidden redirects, Safe Browsing.
-  const linkChecks = await inspectLinks({ applicationLink: input.applicationLink });
+  const linkChecks = await inspectLinks({
+    applicationLink: input.applicationLink,
+    extraLinks: input.extraLinks,
+  });
   checks_run.push(...linkChecks.checks);
   concerning.push(...linkChecks.override);
   softExtra.push(...linkChecks.soft);
   // A redirect that lands on a lookalike of the official site is critical.
-  if (officialDom && linkChecks.resolvedLink) {
-    const endDom = domainOf(linkChecks.resolvedLink);
-    if (endDom && isLookalike(endDom, officialDom))
+  for (const resolved of officialDom ? linkChecks.resolvedLinks : []) {
+    const endDom = domainOf(resolved);
+    if (endDom && isLookalike(endDom, officialDom!) && !concerning.some((c) => c.id === `override_lookalike_${endDom}`))
       concerning.push({
         id: `override_lookalike_${endDom}`,
         explanation: `The link forwards to "${endDom}", which imitates the company's site "${officialDom}".`,
@@ -182,8 +295,21 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
   if (signals.offerWithoutInterview) strong.push(say("no_interview","offerWithoutInterview","An offer or next step came with no real interview."));
   if (signals.sensitiveInfoRequest) strong.push(say("sensitive_info","sensitiveInfoRequest","You were asked for bank or identity details early on."));
   for (const c of concerning.filter((x) => x.id.startsWith("strong_domain_mismatch"))) strong.push(c);
+  const nameLookalike = softExtra.findIndex((f) => f.id === "name_lookalike_pending");
+  if (nameLookalike >= 0)
+    strong.push({ ...softExtra.splice(nameLookalike, 1)[0], id: "company_name_lookalike" });
+  const chatLinks = allDoms.filter(isChatApp);
+  if (chatLinks.length && !signals.platformSwitchPressure && input.leftPlatform !== "yes")
+    strong.push({
+      id: "chat_app_link",
+      explanation: `The message includes a direct WhatsApp/Telegram-style chat link ("${chatLinks[0]}") — moving you off the original platform is a common early scam move.`,
+    });
 
-  const ageDomains = [...new Set(contactDoms.map(registrableDomain))];
+  const ageDomains = [
+    ...new Set(
+      allDoms.filter((d) => !isWebmail(d) && !isNeutral(d) && !isChatApp(d)).map(registrableDomain)
+    ),
+  ].slice(0, 5);
   if (ageDomains.length) checks_run.push("Domain registration age (via public RDAP records)");
   const ages = await Promise.all(ageDomains.map(domainAgeDays));
   ageDomains.forEach((d, i) => {
@@ -288,7 +414,7 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     classifier_failed: Boolean(signals.classifierFailed) || undefined,
     predicted_next: predictNextMove(risk_level, signals, concerning),
     suggested_reply: buildSuggestedReply(risk_level, input, officialDom),
-    missing_info: buildMissingInfo(risk_level, confidence, input, hasLinkedInAnswers),
+    missing_info: buildMissingInfo(risk_level, confidence, { ...input, claimedCompany: companyClaim }, hasLinkedInAnswers),
   };
 }
 
@@ -364,6 +490,12 @@ function predictNextMove(
     return undefined;
   const has = (prefix: string) => concerning.some((c) => c.id.startsWith(prefix));
 
+  if (signals.fakeCheckOrOverpayment)
+    return "Expect the cheque to \u201Cclear\u201D in your balance, then instructions to buy equipment from their \u201Capproved vendor\u201D or send back the extra. Days later the cheque bounces and your bank takes the full amount back from you.";
+  if (signals.moneyMuleProcessing)
+    return "Expect payments to start arriving in your account with instructions to forward them (often via crypto or gift cards) minus a \u201Ccommission\u201D. The money is usually stolen — your account can be frozen and you can be held responsible.";
+  if (signals.reshippingOrPackageHandling)
+    return "Expect parcels to arrive with prepaid labels to re-send abroad, and a promised first paycheck that never comes. The goods are usually bought with stolen cards, and your address is on every shipment.";
   if (signals.taskJobMoneyTransfer || signals.cryptoDeposit)
     return "If this follows the task-scam script, expect small early \u201Cpayouts\u201D and a growing in-app balance — then a demand to deposit your own money (usually crypto) to \u201Cunlock\u201D withdrawals. That deposit is the theft.";
   if (signals.paymentOrEquipmentRequest)
@@ -372,7 +504,7 @@ function predictNextMove(
     return "Expect follow-up pressure to install the software or open the file quickly, often framed as an \u201Cassessment\u201D. Doing so typically hands over account access or installs malware.";
   if (has("override_lookalike") || has("strong_domain_mismatch") || has("link_"))
     return "Expect the fake site to present a convincing application or login form that captures your personal details, ID documents, or account credentials.";
-  if (signals.platformSwitchPressure || has("left_platform"))
+  if (signals.platformSwitchPressure || has("left_platform") || has("chat_app_link"))
     return "Once the chat moves to WhatsApp or Telegram, expect a fast-moving \u201Chiring process\u201D: a no-interview offer, then a request for personal details, an upfront payment, or a crypto top-up.";
   if (signals.offerWithoutInterview || signals.sensitiveInfoRequest)
     return "Expect an urgent push to \u201Ccomplete onboarding\u201D: bank details for payroll, ID documents, or a payment — before any real interview or contract exists.";

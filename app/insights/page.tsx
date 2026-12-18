@@ -221,6 +221,39 @@ export default function InsightsPage() {
                 Why mass job texts hit your phone, and how the script unfolds if you reply.
               </p>
             </Link>
+            <Link
+              href="/insights/fake-check-scam"
+              className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+            >
+              <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                Fake check &amp; overpayment job scams
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                A check arrives, you send some of it on, then it bounces and the loss is yours.
+              </p>
+            </Link>
+            <Link
+              href="/insights/reshipping-scam"
+              className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+            >
+              <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                Reshipping &amp; &ldquo;payment processing&rdquo; jobs
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Forwarding parcels or money for an &ldquo;employer&rdquo; can make you the visible link in fraud.
+              </p>
+            </Link>
+            <Link
+              href="/insights/is-this-recruiter-real"
+              className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+            >
+              <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                Is this recruiter real? How to check
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Sender domains, Gmail &ldquo;HR&rdquo;, lookalike addresses, and verifying via the careers page.
+              </p>
+            </Link>
           </div>
         </section>
 

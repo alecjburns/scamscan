@@ -1,4 +1,5 @@
 import { Finding } from "./types";
+import { CHAT_APP_DOMAINS } from "./webmail";
 
 /** Deeper link checks: shorteners, punycode homoglyphs, redirect chains, and
  * (when GOOGLE_SAFE_BROWSING_KEY is set) Google Safe Browsing. All network
@@ -87,7 +88,7 @@ async function safeBrowsingHit(urls: string[]): Promise<string | null> {
             threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"],
             platformTypes: ["ANY_PLATFORM"],
             threatEntryTypes: ["URL"],
-            threatEntries: urls.slice(0, 5).map((url) => ({ url })),
+            threatEntries: urls.slice(0, 8).map((url) => ({ url })),
           },
         }),
       }
@@ -108,52 +109,70 @@ export type LinkForensics = {
   /** Soft signals: URL shorteners hiding the destination. */
   soft: Finding[];
   checks: string[];
-  /** Post-redirect URL for the application link, for downstream domain checks. */
-  resolvedLink?: string;
+  /** Post-redirect URLs that landed on a different site, for downstream domain checks. */
+  resolvedLinks: string[];
 };
 
+const MAX_LINKS = 4;
+const list = (hosts: string[]) => hosts.map((h) => `"${h}"`).join(", ");
+
+/** Checks every link (primary first), reporting one finding per problem type
+ * so several bad links don't multiply into extra "strong" signals. */
 export async function inspectLinks(input: {
   applicationLink?: string;
-  email?: string;
+  extraLinks?: string[];
 }): Promise<LinkForensics> {
-  const out: LinkForensics = { override: [], strong: [], soft: [], checks: [] };
-  const link = input.applicationLink?.trim();
-  const urls: string[] = [];
-  if (link && hostOf(link)) urls.push(link);
+  const out: LinkForensics = { override: [], strong: [], soft: [], checks: [], resolvedLinks: [] };
+  const links = [...new Set(
+    [input.applicationLink, ...(input.extraLinks ?? [])]
+      .map((l) => l?.trim())
+      .filter((l): l is string => Boolean(l && hostOf(l)))
+  )].slice(0, MAX_LINKS);
 
-  if (urls.length === 0) return out;
-  out.checks.push("Link destination checks (shorteners, redirects, blocklists)");
+  if (links.length === 0) return out;
+  out.checks.push(
+    links.length > 1
+      ? `Link destination checks on ${links.length} links (shorteners, redirects, blocklists)`
+      : "Link destination checks (shorteners, redirects, blocklists)"
+  );
 
-  const host = hostOf(link!)!;
+  const punycode: string[] = [], shorteners: string[] = [], redirects: string[] = [];
+  const urls: string[] = [...links];
 
-  if (host.split(".").some((label) => label.startsWith("xn--"))) {
+  const resolved = await Promise.all(links.map((l) => finalUrl(l)));
+  links.forEach((link, i) => {
+    const host = hostOf(link)!;
+    if (host.split(".").some((label) => label.startsWith("xn--"))) punycode.push(host);
+    if (SHORTENER_DOMAINS.has(registrable(host))) shorteners.push(registrable(host));
+    const end = resolved[i];
+    // Chat-app links (wa.me → api.whatsapp.com) redirect by design; they're
+    // scored as an off-platform move instead.
+    const isChat = CHAT_APP_DOMAINS.has(host) || CHAT_APP_DOMAINS.has(registrable(host));
+    if (end && end !== link && !isChat) {
+      const endHost = hostOf(end);
+      if (endHost && registrable(endHost) !== registrable(host)) {
+        out.resolvedLinks.push(end);
+        redirects.push(`"${host}" silently forwards to a different site ("${endHost}")`);
+        urls.push(end);
+      }
+    }
+  });
+
+  if (punycode.length)
     out.strong.push({
       id: "link_punycode",
-      explanation: `The link uses a punycode domain ("${host}") — a technique for making a fake domain look like a real one.`,
+      explanation: `The link uses a punycode domain (${list(punycode)}) — a technique for making a fake domain look like a real one.`,
     });
-  }
-
-  const isShortener = SHORTENER_DOMAINS.has(registrable(host));
-  if (isShortener) {
+  if (shorteners.length)
     out.soft.push({
       id: "link_shortener",
-      explanation: `The link goes through a URL shortener ("${registrable(host)}"), which hides the real destination. Legitimate recruiters rarely need one.`,
+      explanation: `The link goes through a URL shortener (${list([...new Set(shorteners)])}), which hides the real destination. Legitimate recruiters rarely need one.`,
     });
-  }
-
-  // Follow redirects when the destination is hidden or potentially hopping.
-  const resolved = await finalUrl(link!);
-  if (resolved && resolved !== link) {
-    const endHost = hostOf(resolved);
-    if (endHost && registrable(endHost) !== registrable(host)) {
-      out.resolvedLink = resolved;
-      out.strong.push({
-        id: "link_redirects_elsewhere",
-        explanation: `The link "${host}" silently forwards to a different site ("${endHost}").`,
-      });
-      urls.push(resolved);
-    }
-  }
+  if (redirects.length)
+    out.strong.push({
+      id: "link_redirects_elsewhere",
+      explanation: `The link ${redirects.join("; the link ")}.`,
+    });
 
   const badUrl = await safeBrowsingHit(urls);
   if (badUrl) {

@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "ScamScan — recruiter message checker",
+  "short_name": "ScamScan",
+  "version": "0.1.0",
+  "description": "Check whether a recruiter or job-offer message shows signs of a scam. Select text, right-click, Scan with ScamScan.",
+  "permissions": ["contextMenus", "storage", "activeTab", "scripting"],
+  "host_permissions": ["https://scamscan-five.vercel.app/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Scan with ScamScan",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

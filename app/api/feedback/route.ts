@@ -19,8 +19,12 @@ export async function POST(req: NextRequest) {
   const risk =
     typeof r.risk_level === "string" ? r.risk_level.slice(0, 40) : null;
 
-  recordFeedback(useful);
-  after(() => bumpDurableFeedback(useful));
+  // A note follows an already-counted vote — store it without counting again.
+  const noteOnly = r.note_only === true;
+  if (!noteOnly) {
+    recordFeedback(useful);
+    after(() => bumpDurableFeedback(useful));
+  }
   if (note) after(() => recordFeedbackNote({ useful, risk, note }));
   console.log(
     JSON.stringify({

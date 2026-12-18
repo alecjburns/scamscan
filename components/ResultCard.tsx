@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Finding, Report } from "@/lib/types";
 import RiskBadge, { riskLabel } from "./RiskBadge";
+import ReportPanel from "./ReportPanel";
 
 const CONFIDENCE_COPY: Record<Report["confidence"], string> = {
   high: "Higher confidence — your extra details backed up the message-level signals.",
@@ -204,19 +205,25 @@ export default function ResultCard({
     }
   }
 
+  const postFeedback = (body: Record<string, unknown>) =>
+    fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, risk_level: report.risk_level }),
+    }).catch(() => {});
+
+  // The vote counts on click; the note is an optional follow-up.
+  function vote(useful: "up" | "down") {
+    if (feedback) return;
+    setFeedback(useful);
+    postFeedback({ useful });
+  }
+
   async function sendFeedback() {
-    if (!feedback || feedbackBusy) return;
+    if (!feedback || feedbackBusy || !feedbackNote.trim()) return;
     setFeedbackBusy(true);
     try {
-      await fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          useful: feedback,
-          note: feedbackNote.trim() || undefined,
-          risk_level: report.risk_level,
-        }),
-      });
+      await postFeedback({ useful: feedback, note: feedbackNote.trim(), note_only: true });
     } catch {
       /* still thank them */
     } finally {
@@ -313,18 +320,22 @@ export default function ResultCard({
 
       <GuidanceLists report={report} />
 
+      <ReportPanel report={report} />
+
       <div className="mt-6 border-t border-line pt-4">
         {feedbackSent ? (
           <p className="text-sm text-muted">Thanks — that helps us improve the checks.</p>
+        ) : feedback ? (
+          <p className="text-sm text-muted">Thanks — noted. Tell us more below if you like.</p>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-muted">Was this assessment useful?</span>
+            <span className="text-sm text-muted">Does this verdict look right to you?</span>
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setFeedback("up")}
+                onClick={() => vote("up")}
                 aria-pressed={feedback === "up"}
-                aria-label="Yes, this was useful"
+                aria-label="Yes, the verdict looks right"
                 className={`min-h-10 rounded-[var(--radius-input)] border px-3 py-2 text-sm transition-colors sm:min-h-0 sm:py-1.5 ${
                   feedback === "up"
                     ? "border-accent bg-accent/5 text-accent-ink"
@@ -335,9 +346,9 @@ export default function ResultCard({
               </button>
               <button
                 type="button"
-                onClick={() => setFeedback("down")}
+                onClick={() => vote("down")}
                 aria-pressed={feedback === "down"}
-                aria-label="No, this wasn't useful"
+                aria-label="No, the verdict looks wrong"
                 className={`min-h-10 rounded-[var(--radius-input)] border px-3 py-2 text-sm transition-colors sm:min-h-0 sm:py-1.5 ${
                   feedback === "down"
                     ? "border-accent bg-accent/5 text-accent-ink"
@@ -355,12 +366,12 @@ export default function ResultCard({
               type="text"
               value={feedbackNote}
               onChange={(e) => setFeedbackNote(e.target.value)}
-              placeholder="What happened?"
+              placeholder={feedback === "down" ? "What did we get wrong? (optional)" : "Anything to add? (optional)"}
               className="min-h-10 flex-1 rounded-[var(--radius-input)] border border-line bg-bg px-3 py-2.5 text-base text-ink placeholder:text-muted sm:min-h-0 sm:py-2 sm:text-sm"
             />
             <button
               type="button"
-              disabled={feedbackBusy}
+              disabled={feedbackBusy || !feedbackNote.trim()}
               onClick={sendFeedback}
               className="min-h-10 rounded-[var(--radius-input)] bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-50 sm:min-h-0 sm:py-2"
             >

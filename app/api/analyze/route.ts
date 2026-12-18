@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { assess } from "@/lib/analyze";
-import { applyExtractedContacts } from "@/lib/extract";
+import { applyExtractedContacts, mergeContacts } from "@/lib/extract";
 import { CLASSIFIER_SYSTEM, parseSignals, sanitizeSignals } from "@/lib/prompt";
 import { encodeShareToken } from "@/lib/share";
 import { Signals, UserInput } from "@/lib/types";
@@ -91,7 +91,30 @@ function sanitizeInput(raw: unknown): { input: UserInput; images: ScanImage[] } 
   return { input, images };
 }
 
+/** The ScamScan browser extension calls this endpoint from its popup. Same
+ * rate limits apply; only extension origins get CORS headers. */
+function corsHeaders(req: NextRequest): Record<string, string> {
+  const origin = req.headers.get("origin") ?? "";
+  if (!/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+export function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: corsHeaders(req) });
+}
+
 export async function POST(req: NextRequest) {
+  const res = await handleScan(req);
+  for (const [k, v] of Object.entries(corsHeaders(req))) res.headers.set(k, v);
+  return res;
+}
+
+async function handleScan(req: NextRequest) {
   const started = Date.now();
 
   let body: unknown;
@@ -195,10 +218,7 @@ export async function POST(req: NextRequest) {
 
   // Contacts the classifier read out of a screenshot feed the domain checks
   // exactly like typed fields (already format-validated in sanitizeSignals).
-  if (!enriched.email && signals.extractedEmails?.[0])
-    enriched = { ...enriched, email: signals.extractedEmails[0] };
-  if (!enriched.applicationLink && signals.extractedLinks?.[0])
-    enriched = { ...enriched, applicationLink: signals.extractedLinks[0] };
+  enriched = mergeContacts(enriched, signals.extractedEmails ?? [], signals.extractedLinks ?? []);
 
   const report = await assess(enriched, signals);
   const durationMs = Date.now() - started;

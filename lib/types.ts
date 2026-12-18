@@ -39,6 +39,9 @@ export type Signals = {
   credentialOrSoftwareRequest?: boolean; platformSwitchPressure?: boolean; offerWithoutInterview?: boolean;
   sensitiveInfoRequest?: boolean; vagueRoleHighPay?: boolean; genericMassMessage?: boolean;
   urgencyOrSecrecy?: boolean; claimsSeniorRole?: boolean;
+  fakeCheckOrOverpayment?: boolean; reshippingOrPackageHandling?: boolean; moneyMuleProcessing?: boolean;
+  /** Company the sender says they represent, as written in the message (not verified). */
+  companyNamed?: string;
   evidence?: Record<string,string>; couldNotDetermine?: string[];
   /** Contacts the classifier read out of an attached screenshot (validated server-side). */
   extractedEmails?: string[]; extractedLinks?: string[];
@@ -65,4 +68,7 @@ export type UserInput = {
   harmDone?: "none"|"money"|"id"|"both";
   /** A screenshot was attached — message text alone may be empty/short. */
   hasImage?: boolean;
+  /** Every other email/link found in the message or screenshots, beyond the
+   * primary email/applicationLink — each gets domain and link checks too. */
+  extraEmails?: string[]; extraLinks?: string[];
 };
