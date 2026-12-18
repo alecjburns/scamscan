@@ -2,6 +2,18 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The site moved to getscamscan.com — send the old Vercel address there so
+  // search engines and shared links consolidate on one domain.
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "scamscan-five.vercel.app" }],
+        destination: "https://getscamscan.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
