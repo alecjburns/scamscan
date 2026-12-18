@@ -27,7 +27,7 @@ function referrerHost(raw: unknown): string | null {
   try {
     const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, "").slice(0, 60);
     // Self-referrals aren't acquisition data.
-    if (!host || host.endsWith("scamscan-five.vercel.app")) return null;
+    if (!host || host === "getscamscan.com" || host.endsWith("scamscan-five.vercel.app")) return null;
     return host;
   } catch {
     return null;

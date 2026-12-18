@@ -2,10 +2,10 @@
   "manifest_version": 3,
   "name": "ScamScan — recruiter message checker",
   "short_name": "ScamScan",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Check whether a recruiter or job-offer message shows signs of a scam. Select text, right-click, Scan with ScamScan.",
   "permissions": ["contextMenus", "storage", "activeTab", "scripting"],
-  "host_permissions": ["https://scamscan-five.vercel.app/*"],
+  "host_permissions": ["https://getscamscan.com/*"],
   "background": { "service_worker": "background.js" },
   "action": {
     "default_title": "Scan with ScamScan",
