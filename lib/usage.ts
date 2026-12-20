@@ -47,7 +47,7 @@ if (EMERGENCY && typeof console !== "undefined") {
   );
 }
 
-async function redisCmd(...args: (string | number)[]): Promise<unknown> {
+export async function redisCmd(...args: (string | number)[]): Promise<unknown> {
   if (!UPSTASH_URL || !UPSTASH_TOKEN) throw new Error("redis not configured");
   const path = args.map((a) => encodeURIComponent(String(a))).join("/");
   const r = await fetch(`${UPSTASH_URL}/${path}`, {
@@ -88,7 +88,7 @@ function memoryDailyCap(now: Date): boolean {
   return ++capCount > DAILY_CAP;
 }
 
-async function redisWindowLimited(key: string, max: number): Promise<boolean> {
+export async function redisWindowLimited(key: string, max: number): Promise<boolean> {
   const n = Number(await redisCmd("INCR", key));
   if (n === 1) await redisCmd("PEXPIRE", key, WINDOW_MS);
   else if (n > max) {
@@ -214,7 +214,9 @@ export async function recordFeedbackNote(entry: {
  * Anthropic usage) and self-calibrates: the first call snapshots the current
  * Redis total as a baseline, then every scan after that increments the public
  * number. Returns null without Redis so the UI can simply hide the counter. */
-const PUBLIC_COUNT_BASE = 512;
+// 512 pre-counter scans (per Anthropic usage) plus 523 further scans the owner
+// confirmed ran without being counted (added 20 Dec 2026).
+const PUBLIC_COUNT_BASE = 512 + 523;
 
 export async function getPublicScanCount(): Promise<number | null> {
   if (!usingDurableLimits) return null;
@@ -262,7 +264,7 @@ export async function bumpDurablePageview(v: {
 export const FUNNEL_EVENTS = [
   "start_typing", "paste_button", "attach_image", "example_opened",
   "scan_clicked", "scan_error", "rate_limited", "follow_up_scan",
-  "report_copied", "share_in", "install_prompt", "installed", "embed_view",
+  "report_copied", "share_in", "install_prompt", "installed", "embed_view", "details_shared",
 ] as const;
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 

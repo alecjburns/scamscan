@@ -23,7 +23,7 @@ export default function EmbedPage() {
         >
           ScamScan
         </a>{" "}
-        · nothing you paste is stored ·{" "}
+        · your message isn’t saved ·{" "}
         <a
           href="https://getscamscan.com/privacy"
           target="_blank"

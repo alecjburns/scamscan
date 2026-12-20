@@ -108,7 +108,7 @@ export default async function ShareOgImage({
         </div>
 
         <div style={{ display: "flex", fontSize: "26px", color: "#6B6B6B" }}>
-          Free, private check for recruiter messages — nothing you paste is stored.
+          Free, private check for recruiter messages — your message isn’t saved.
         </div>
       </div>
     ),

@@ -39,7 +39,7 @@ export default function OpengraphImage() {
           Check a recruiter or job offer before you reply.
         </div>
         <div style={{ display: "flex", marginTop: "24px", fontSize: "28px", color: "#6B6B6B" }}>
-          Paste the message. Get an evidence-backed verdict. Nothing is stored.
+          Paste the message. Get an evidence-backed verdict. Your message isn’t saved.
         </div>
       </div>
     ),

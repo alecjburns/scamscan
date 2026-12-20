@@ -5,7 +5,7 @@ import SiteFooter from "@/components/SiteFooter";
 export const metadata: Metadata = {
   title: "How ScamScan works & privacy",
   description:
-    "What ScamScan checks, what Claude sees, and what we never store. No accounts, no scraping, no message retention.",
+    "What ScamScan checks, what Claude sees, and what we keep. No accounts, no scraping, and your message is never saved.",
 };
 
 export default function PrivacyPage() {
@@ -35,8 +35,10 @@ export default function PrivacyPage() {
               patterns.
             </li>
             <li>
-              <strong className="font-medium">ScamScan does not store</strong> the message, the
-              screenshot, or a history, and there are no accounts.
+              <strong className="font-medium">ScamScan does not save</strong> your message, your
+              screenshot, or a history, and there are no accounts. From risky results we keep
+              anonymous scam patterns, and the sender&rsquo;s details only if you choose to share them
+              (see below).
             </li>
             <li>
               <strong className="font-medium">We never scrape LinkedIn</strong> — profile answers
@@ -77,6 +79,7 @@ export default function PrivacyPage() {
           </h2>
           <ul className="list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink">
             <li>We don&rsquo;t create accounts, save history, or keep a database of messages.</li>
+            <li>We don&rsquo;t record anything about you, the person checking — not your IP address, name or email.</li>
             <li>We don&rsquo;t scrape LinkedIn or open links you paste.</li>
             <li>
               We don&rsquo;t assert that a person &ldquo;is a scammer&rdquo; — we assess the interaction
@@ -87,6 +90,31 @@ export default function PrivacyPage() {
               only — never with the original message.
             </li>
           </ul>
+        </section>
+
+        <section className="mt-10 space-y-3">
+          <h2 className="font-[family-name:var(--font-display)] text-lg font-medium text-ink">
+            Scam patterns we keep
+          </h2>
+          <p className="text-[15px] leading-relaxed text-ink">
+            When a result shows warning signs, we keep anonymous counts so we can see which scams are
+            going round: the type of scam, which red flags fired, and the website and email domains
+            involved (for example <em>secure-payments-claim.com</em>). Free email services such as
+            Gmail are never counted. We don&rsquo;t keep the message, full email addresses, phone
+            numbers, names, or anything about you. These counts are kept by month for about 13
+            months.
+          </p>
+          <p className="text-[15px] leading-relaxed text-ink">
+            <strong className="font-medium">If you choose to share the sender&rsquo;s details</strong>{" "}
+            (the &ldquo;Help warn others&rdquo; box under a risky result), we keep exactly what you
+            send — the name they used, the company they claimed, their email addresses, phone
+            numbers and links — together with the scam type, red flags and short flagged phrases
+            from the result. It&rsquo;s used to spot repeat scammers and campaigns, kept as
+            &ldquo;reported, unverified&rdquo; because scammers often use stolen names and real
+            companies, isn&rsquo;t published, and is deleted after 12 months. Nothing is shared unless
+            you press the button. If you shared something by mistake, or your own details were
+            reported, contact us and we&rsquo;ll remove it.
+          </p>
         </section>
 
         <section className="mt-10 space-y-3">

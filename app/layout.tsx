@@ -21,7 +21,7 @@ export const viewport: Viewport = {
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 const title = "ScamScan — Check a suspicious message before you reply";
 const description =
-  "Free scam checker for job offers and recruiters, landlords, marketplace buyers, delivery texts, \u201cHi Mum\u201d messages, investment pitches and invoices. Paste it or share a screenshot. Nothing you paste is stored.";
+  "Free scam checker for job offers and recruiters, landlords, marketplace buyers, delivery texts, \u201cHi Mum\u201d messages, investment pitches and invoices. Paste it or share a screenshot. Your message isn\u2019t saved.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

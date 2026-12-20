@@ -9,6 +9,7 @@ import { detectQuickCheck } from "@/lib/quick";
 import { encodeShareToken } from "@/lib/share";
 import { Signals, UserInput } from "@/lib/types";
 import { bumpDurableScan, checkLimits, recordRejection, recordScan } from "@/lib/usage";
+import { recordPatterns } from "@/lib/intel";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -240,6 +241,14 @@ async function handleScan(req: NextRequest) {
       riskLevel: report.risk_level,
       classifierFailed,
       imageUsed: images.length > 0,
+    })
+  );
+  // Anonymous patterns only (scam type, red-flag ids, domains) from risky
+  // scans — never message text, addresses, numbers or names. See lib/intel.ts.
+  after(() =>
+    recordPatterns(report, {
+      emails: [enriched.email, ...(enriched.extraEmails ?? [])].filter((x): x is string => Boolean(x)),
+      links: [enriched.applicationLink, ...(enriched.extraLinks ?? [])].filter((x): x is string => Boolean(x)),
     })
   );
   console.log(

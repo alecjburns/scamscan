@@ -152,7 +152,7 @@ export default async function SharedReportPage({ params }: { params: Promise<{ t
           <div className="mt-6 rounded-[var(--radius-card)] border border-line bg-surface/90 p-5">
             <p className="text-sm leading-relaxed text-muted">
               Got a suspicious recruiter message of your own? Paste it into ScamScan for a free,
-              private check — nothing you paste is stored.
+              private check — your message isn’t saved.
             </p>
             <Link
               href="/"

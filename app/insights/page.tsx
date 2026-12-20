@@ -323,7 +323,7 @@ export default function InsightsPage() {
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Paste the recruiter message into ScamScan. Optional LinkedIn profile answers and domain
-            checks deepen the verdict — nothing you paste is stored.
+            checks deepen the verdict — your message isn’t saved.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link

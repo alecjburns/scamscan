@@ -10,6 +10,7 @@ import LinkedInCheck, {
   linkedInTouched,
 } from "./LinkedInCheck";
 import ResultCard from "./ResultCard";
+import ShareDetails from "./ShareDetails";
 import { TapSelect } from "./fields";
 import { EXAMPLE } from "./exampleMessage";
 import { EXAMPLE_REPORT } from "./exampleReport";
@@ -735,7 +736,7 @@ export default function ScanForm() {
 
         <p className="mt-4 text-xs leading-relaxed text-muted">
           Don&rsquo;t paste bank details, IDs or passwords. Your text goes once to Anthropic
-          (Claude) to be checked, and nothing is stored.{" "}
+          (Claude) to be checked and isn’t saved.{" "}
           <a href="/privacy" className="text-accent-ink underline decoration-line underline-offset-2">
             Privacy
           </a>
@@ -805,6 +806,17 @@ export default function ScanForm() {
               phones: findPhones(message),
             }}
           />
+          {!isExample && (
+            <ShareDetails
+              key={shareToken ?? "none"}
+              report={report}
+              shareToken={shareToken ?? undefined}
+              emails={[deeper.email, ...extracted.emails].filter(Boolean) as string[]}
+              links={[deeper.applicationLink, ...extracted.links].filter(Boolean) as string[]}
+              phones={findPhones(message)}
+              company={claimedCompany}
+            />
+          )}
           {!isExample && (
             <div className="rounded-[var(--radius-card)] border border-line bg-surface px-4 py-4">
               <label htmlFor="followup" className="text-sm font-medium text-ink">

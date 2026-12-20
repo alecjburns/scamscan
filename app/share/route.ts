@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 /** Fallback for "Share to ScamScan" when the service worker isn't running yet:
  * keeps the shared text (screenshots need the service worker) and opens the
- * scan form with it filled in. Nothing is stored. */
+ * scan form with it filled in. The shared text isn't saved. */
 export async function POST(req: NextRequest) {
   const qs = new URLSearchParams();
   try {
