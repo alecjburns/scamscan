@@ -19,9 +19,9 @@ export const viewport: Viewport = {
 };
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-const title = "ScamScan — Check a recruiter or job offer before you reply";
+const title = "ScamScan — Check a suspicious message before you reply";
 const description =
-  "Paste a recruiter message and get an evidence-backed read on whether the approach looks genuine, suspicious, or dangerous. Nothing you paste is stored.";
+  "Free scam checker for job offers and recruiters, landlords, marketplace buyers, delivery texts, \u201cHi Mum\u201d messages, investment pitches and invoices. Paste it or share a screenshot. Nothing you paste is stored.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -29,8 +29,11 @@ export const metadata: Metadata = {
   description,
   keywords: [
     "job scam checker", "recruitment scam", "fake recruiter", "LinkedIn scam",
-    "job offer scam", "task scam", "hiring fraud check",
+    "job offer scam", "task scam", "hiring fraud check", "is this a scam",
+    "rental scam", "marketplace scam", "delivery text scam", "hi mum scam",
+    "crypto romance scam", "invoice fraud",
   ],
+  appleWebApp: { capable: true, title: "ScamScan", statusBarStyle: "default" },
   openGraph: {
     title,
     description,

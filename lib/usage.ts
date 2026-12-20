@@ -257,6 +257,26 @@ export async function bumpDurablePageview(v: {
   }
 }
 
+/** Steps a visitor takes on the scan page, counted per day so we can see
+ * where people drop off. Event names only — never content or identifiers. */
+export const FUNNEL_EVENTS = [
+  "start_typing", "paste_button", "attach_image", "example_opened",
+  "scan_clicked", "scan_error", "rate_limited", "follow_up_scan",
+  "report_copied", "share_in", "install_prompt", "installed", "embed_view",
+] as const;
+export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
+
+export async function bumpFunnel(event: FunnelEvent): Promise<void> {
+  if (!usingDurableLimits) return;
+  const key = `scamscan:stats:${day()}:funnel`;
+  try {
+    await redisCmd("HINCRBY", key, event, 1);
+    await redisCmd("EXPIRE", key, DAY_KEY_TTL_S);
+  } catch (err) {
+    console.error(JSON.stringify({ evt: "scamscan_funnel_error", error: String(err).slice(0, 200) }));
+  }
+}
+
 function topEntries(h: unknown, limit = 10): Record<string, number> {
   // Upstash returns HGETALL as a flat [field, value, field, value] array.
   if (!Array.isArray(h)) return {};
@@ -272,7 +292,8 @@ async function trafficForDay(d: string): Promise<Record<string, unknown>> {
   const uniques = Number((await redisCmd("PFCOUNT", `scamscan:stats:${d}:uniq`)) ?? 0);
   const paths = topEntries(await redisCmd("HGETALL", `scamscan:stats:${d}:paths`));
   const referrers = topEntries(await redisCmd("HGETALL", `scamscan:stats:${d}:refs`));
-  return { views, uniqueVisitors: uniques, topPages: paths, topReferrers: referrers };
+  const funnel = topEntries(await redisCmd("HGETALL", `scamscan:stats:${d}:funnel`), 50);
+  return { views, uniqueVisitors: uniques, topPages: paths, topReferrers: referrers, funnel };
 }
 
 const RISK_LEVELS = [

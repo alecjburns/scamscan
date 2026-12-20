@@ -60,7 +60,7 @@ export default function ChannelDetails({
   const companyName = (
     <TextField
       id="claimedCompany"
-      label="Company they claim to be from"
+      label="Company or organisation they say they’re from"
       value={claimedCompany}
       onChange={onClaimedCompanyChange}
       placeholder="e.g. Acme Corp"
@@ -70,7 +70,7 @@ export default function ChannelDetails({
   const website = (
     <TextField
       id="companyWebsite"
-      label="Company website"
+      label="Their official website"
       hint="only if you already know it"
       value={value.companyWebsite}
       onChange={(v) => set({ companyWebsite: v })}

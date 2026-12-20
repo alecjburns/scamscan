@@ -769,6 +769,305 @@ async function main() {
   const s55 = sanitizeSignals({ companyNamed: "Acme <script>alert(1)</script> Ltd" });
   check("companyNamed stripped of markup", !/[<>()]/.test(s55.companyNamed ?? "<"), s55.companyNamed);
 
+
+  // ── Scenarios beyond job scams ────────────────────────────────────────
+  // 56. Classifier scenario is sanitised to the enum; new signals pass through
+  const s56 = sanitizeSignals({ scenario: "rental", upfrontDepositBeforeViewing: true, landlordCannotShow: "yes" });
+  const s56b = sanitizeSignals({ scenario: "pyramid" });
+  const s56c = sanitizeSignals({ cryptoDeposit: true });
+  check(
+    "scenario sanitised to enum, default other",
+    s56.scenario === "rental" && s56.upfrontDepositBeforeViewing === true && !s56.landlordCannotShow &&
+      s56b.scenario === "other" && s56c.scenario === "other",
+    JSON.stringify({ s56, s56b, s56c })
+  );
+
+  const JOB_WORDS = /recruit|interview|\broles?\b|hiring|onboarding|careers|\bjobs?\b|employer|candidate/i;
+  const noJobWording = (name: string, r: Awaited<ReturnType<typeof assess>>) => {
+    const text = JSON.stringify(r);
+    const hit = text.match(JOB_WORDS);
+    check(`${name}: no job wording in a ${r.scenario} result`, !hit, hit ? `found "${hit[0]}" in ${text.slice(Math.max(0, (hit.index ?? 0) - 80), (hit.index ?? 0) + 40)}` : undefined);
+  };
+
+  // 57. Rental: deposit before viewing + landlord can't show -> high_risk
+  const RENTAL_SCAM = "The flat is yours if you send the £500 holding deposit today. I'm working abroad so can't show it, I'll post the keys.";
+  const r57 = await assess(
+    { message: RENTAL_SCAM, email: "landlord.john@gmail.com", companyWebsite: "https://bestlets.co.uk" },
+    { scenario: "rental", upfrontDepositBeforeViewing: true, landlordCannotShow: true, bankTransferPressure: true }
+  );
+  check(
+    "rental deposit + absent landlord -> high_risk, scenario rental",
+    r57.risk_level === "high_risk" && r57.scenario === "rental" &&
+      r57.findings.concerning.some((c) => c.id === "rental_deposit_before_viewing") &&
+      r57.findings.concerning.some((c) => c.id === "rental_cannot_view") &&
+      Boolean(r57.predicted_next && /deposit/i.test(r57.predicted_next)),
+    `${r57.risk_level} ${r57.scenario} ${JSON.stringify(r57.findings.concerning.map((c) => c.id))}`
+  );
+  noJobWording("rental high", r57);
+
+  // 58. Benign rental and marketplace messages stay low
+  const r58 = await assess(
+    { message: "Hi, the two-bed flat is still available. Viewings are Saturday 10-12; the deposit goes into a protection scheme once you sign the tenancy agreement." },
+    { scenario: "rental" }
+  );
+  const r58b = await assess(
+    { message: "Hi, is the bike still for sale? I can collect tomorrow evening and pay cash or through the app checkout, whichever you prefer." },
+    { scenario: "marketplace" }
+  );
+  const r58c = await assess(
+    { message: "Deposit is five weeks' rent, paid by bank transfer to the agency after the viewing and referencing." },
+    { scenario: "rental", bankTransferPressure: true }
+  );
+  check(
+    "benign rental / marketplace are not high",
+    r58.risk_level === "low_apparent_risk" && r58b.risk_level === "low_apparent_risk" &&
+      r58c.risk_level !== "high_risk" && r58c.risk_level !== "critical_risk",
+    `${r58.risk_level} ${r58b.risk_level} ${r58c.risk_level}`
+  );
+  check(
+    "low rental result never sounds confident",
+    /isn't proof/i.test(r58.recommended_action) && r58.suggested_reply?.mode === "verify" && /viewing/i.test(r58.suggested_reply.text),
+    `${r58.recommended_action} ${JSON.stringify(r58.suggested_reply)}`
+  );
+  noJobWording("rental low", r58);
+  noJobWording("marketplace low", r58b);
+
+  // 59. Marketplace: code-to-receive-payment is critical; fake confirmation high; courier + off-platform high
+  const r59 = await assess(
+    { message: "I've paid, just enter your card details on the link to receive the money", contactSource: "marketplace" },
+    { scenario: "marketplace", cardOrCodeToReceivePayment: true }
+  );
+  const r59b = await assess(
+    { message: "Payment sent, check the confirmation email from the marketplace to release funds" },
+    { scenario: "marketplace", fakePaymentConfirmation: true }
+  );
+  const r59c = await assess(
+    { message: "My courier will collect, pay the insurance fee and we continue on WhatsApp outside the app" },
+    { scenario: "marketplace", courierChosenByBuyer: true, offPlatformPayment: true }
+  );
+  check(
+    "marketplace tiers: code critical, fake confirmation high, courier+off-platform high",
+    r59.risk_level === "critical_risk" && r59.findings.concerning.some((c) => c.id === "override_code_to_receive") &&
+      r59b.risk_level === "high_risk" && r59b.findings.concerning.some((c) => c.id === "override_fake_payment") &&
+      r59c.risk_level === "high_risk",
+    `${r59.risk_level} ${r59b.risk_level} ${r59c.risk_level}`
+  );
+  noJobWording("marketplace critical", r59);
+
+  // 60. Delivery/toll: fee via link + fine threat -> high; brand lookalike link -> critical; no reply suggested
+  const DELIVERY = "Royal Mail: your parcel is held. Pay the £1.45 redelivery fee within 24h or it will be returned and a fine applied: https://r0yalmail-parcel.com/pay";
+  const { applyExtractedContacts: extract60 } = await import("../lib/extract");
+  const r60 = await assess(extract60({ message: DELIVERY, contactSource: "sms" }), {
+    scenario: "delivery_toll", smallFeeViaLink: true, fineOrPenaltyThreat: true, urgencyOrSecrecy: true,
+  });
+  const r60b = await assess(
+    { message: "Unpaid toll of $3.95. Pay now to avoid a penalty." },
+    { scenario: "delivery_toll", smallFeeViaLink: true, fineOrPenaltyThreat: true }
+  );
+  check(
+    "delivery fee link + typo brand domain -> critical",
+    r60.risk_level === "critical_risk" && r60.scenario === "delivery_toll" &&
+      r60.findings.concerning.some((c) => c.id.startsWith("override_brand_lookalike")),
+    `${r60.risk_level} ${JSON.stringify(r60.findings.concerning.map((c) => c.id))}`
+  );
+  check(
+    "toll fee + penalty -> high_risk, no copy-paste reply",
+    r60b.risk_level === "high_risk" && r60b.suggested_reply === undefined &&
+      r60b.guidance.dont.some((d) => /STOP/.test(d)),
+    `${r60b.risk_level} ${JSON.stringify(r60b.suggested_reply)}`
+  );
+  noJobWording("delivery", r60);
+
+  // 61. Family impersonation: new number + money -> high override; new number alone -> some_concerns
+  const r61 = await assess(
+    { message: "Hi Mum, this is my new number, phone broke. Can you pay a bill for me today? Can't talk right now." },
+    { scenario: "family_impersonation", relativeNewNumber: true, urgentMoneyRequest: true, cannotCallOrVerify: true }
+  );
+  const r61b = await assess(
+    { message: "Hi Dad it's me, new number, save this one" },
+    { scenario: "family_impersonation", relativeNewNumber: true }
+  );
+  check(
+    "family new number + money -> high; alone -> some_concerns",
+    r61.risk_level === "high_risk" && r61.findings.concerning.some((c) => c.id === "override_family_new_number") &&
+      !r61.findings.concerning.some((c) => c.id === "family_new_number") &&
+      r61b.risk_level === "some_concerns" && r61b.suggested_reply?.mode === "verify" &&
+      /voice|call/i.test(r61b.suggested_reply.text),
+    `${r61.risk_level} ${r61b.risk_level} ${JSON.stringify(r61b.suggested_reply)}`
+  );
+  noJobWording("family", r61);
+  noJobWording("family some", r61b);
+
+  // 62. Romance/investment: withdrawal fee critical; platform steering + guaranteed returns high
+  const r62 = await assess(
+    { message: "To withdraw your $40,000 profit you must first pay the 15% tax." },
+    { scenario: "romance_investment", withdrawalFeeToRelease: true }
+  );
+  const r62b = await assess(
+    { message: "My uncle taught me this trading platform, guaranteed 30% a week, let me help you sign up" },
+    { scenario: "romance_investment", investmentPlatformSteering: true, guaranteedReturns: true }
+  );
+  check(
+    "investment: withdrawal fee critical; steering + guaranteed high",
+    r62.risk_level === "critical_risk" && r62.findings.concerning.some((c) => c.id === "override_withdrawal_fee") &&
+      r62b.risk_level === "high_risk" && Boolean(r62b.predicted_next && /withdraw/i.test(r62b.predicted_next)),
+    `${r62.risk_level} ${r62b.risk_level}`
+  );
+  noJobWording("romance", r62b);
+
+  // 63. Business payment: changed bank details + urgency -> high override; alone -> some_concerns; gift cards -> high
+  const r63 = await assess(
+    { message: "Please note our bank details have changed. Pay invoice 4471 to the new account today, keep this confidential.", email: "accounts@supplier-billing.com" },
+    { scenario: "business_payment", changedBankDetails: true, urgencyOrSecrecy: true }
+  );
+  const r63b = await assess(
+    { message: "Our bank details have changed, please update your records for future invoices." },
+    { scenario: "business_payment", changedBankDetails: true }
+  );
+  const r63c = await assess(
+    { message: "It's the CEO. I need you to buy 5 Apple gift cards for a client and send me the codes. Keep it between us." },
+    { scenario: "business_payment", giftCardPurchase: true, executiveImpersonation: true, urgencyOrSecrecy: true }
+  );
+  check(
+    "business: changed bank + urgency high; alone some_concerns; gift cards high",
+    r63.risk_level === "high_risk" && r63.findings.concerning.some((c) => c.id === "override_changed_bank_urgent") &&
+      r63b.risk_level === "some_concerns" && r63b.findings.concerning.some((c) => c.id === "changed_bank_details") &&
+      r63c.risk_level === "high_risk" && r63c.findings.concerning.some((c) => c.id === "override_gift_cards"),
+    `${r63.risk_level} ${r63b.risk_level} ${r63c.risk_level}`
+  );
+  noJobWording("business", r63);
+  noJobWording("business some", r63b);
+
+  // 64. Non-job webmail/domain wording doesn't mention recruiters
+  const r64 = await assess(
+    { message: "Invoice attached, please pay by Friday.", email: "billing.dept@gmail.com", companyWebsite: "acme.com" },
+    { scenario: "business_payment" }
+  );
+  check(
+    "non-job domain mismatch explained without recruiter wording",
+    r64.findings.concerning.some((c) => c.id.startsWith("strong_domain_mismatch") && /genuine organisations/.test(c.explanation)),
+    JSON.stringify(r64.findings.concerning)
+  );
+  noJobWording("business mismatch", r64);
+
+  // 65. Scenario is set on every report; job stays job; classifier fallback uses keywords
+  const r65 = await assess({ message: "Hi, your flat viewing is confirmed for Saturday, deposit after you sign." }, { classifierFailed: true });
+  check(
+    "scenario set on every report (job default, keyword fallback)",
+    [r1, r2, r6, r14, r42, r57, r60].every((r) => Boolean(r.scenario)) &&
+      r1.scenario === "job" && r42.scenario === "job" && r65.scenario === "rental",
+    JSON.stringify([r1.scenario, r42.scenario, r65.scenario])
+  );
+  check(
+    "job wording still used for job results",
+    /recruitment/i.test(r1.checks_run[0]) && /role/i.test(r43.recommended_action) &&
+      JOB_WORDS.test(JSON.stringify(r2)), // the wording check above can actually fire
+    `${r1.checks_run[0]} | ${r43.recommended_action}`
+  );
+  const r65b = await assess({ message: "Pay the fee to release your parcel" }, { scenario: "other", paymentOrEquipmentRequest: true });
+  noJobWording("other payment", r65b);
+
+  // ── Quick checks ──────────────────────────────────────────────────────
+  const { detectQuickCheck } = await import("../lib/quick");
+  const { mergeContacts } = await import("../lib/extract");
+  // Mirrors the route: extract, detect, merge, then assess with no classifier.
+  const quickScan = async (message: string) => {
+    const q = detectQuickCheck(message);
+    if (!q) return null;
+    let input = applyExtractedContacts({ message } as Parameters<typeof assess>[0]);
+    input = mergeContacts(input, q.emails, q.links);
+    if (q.phones.length) input.phones = q.phones;
+    return assess(input, { quickCheck: true });
+  };
+
+  // 66. Detection: link/email/phone only (with labels) yes; sentences no
+  check(
+    "quick-check detection",
+    Boolean(detectQuickCheck("https://bit.ly/abc")) &&
+      Boolean(detectQuickCheck("Link: www.example-shop.com/deal")) &&
+      Boolean(detectQuickCheck("paypa1-secure.com")) &&
+      Boolean(detectQuickCheck("support@fresh-paypal-help.com")) &&
+      Boolean(detectQuickCheck("+44 7700 900123")) &&
+      Boolean(detectQuickCheck("from: (555) 123-4567, https://hop.example/x")) &&
+      !detectQuickCheck("Hi, your parcel is waiting, pay the fee here https://x.example/pay") &&
+      !detectQuickCheck("Hi Mum this is my new number 07700 900123") &&
+      !detectQuickCheck("call 123") &&
+      !detectQuickCheck(""),
+    "detection mismatch"
+  );
+
+  // 67. Link-only: brand typo domain -> critical, quick_check set, accurate checks_run
+  const q67 = await quickScan("paypa1-secure.com");
+  check(
+    "link-only quick check: typo brand -> critical",
+    q67?.quick_check === true && q67.risk_level === "critical_risk" && q67.scenario === "other" &&
+      q67.findings.concerning.some((c) => c.id.startsWith("override_brand_lookalike")) &&
+      q67.checks_run.some((c) => /registration age/.test(c)) &&
+      q67.checks_run.some((c) => /well-known brands/.test(c)) &&
+      !q67.checks_run.some((c) => /wording patterns/.test(c)) && !q67.classifier_failed,
+    `${q67?.risk_level} ${JSON.stringify(q67?.checks_run)}`
+  );
+  const q67b = await quickScan("https://www.example-shop.com/deal");
+  check(
+    "clean link-only quick check -> insufficient_evidence, never low",
+    q67b?.risk_level === "insufficient_evidence" && q67b.quick_check === true &&
+      q67b.findings.positive.some((p) => p.id.startsWith("established_domain")) &&
+      Boolean(q67b.missing_info?.some((m) => /full message/i.test(m))),
+    `${q67b?.risk_level} ${JSON.stringify(q67b?.findings)}`
+  );
+  const q67c = await quickScan("https://bit.ly/abc");
+  check(
+    "shortener-only quick check surfaces finding but isn't high",
+    q67c?.findings.concerning.some((c) => c.id === "link_shortener") === true && q67c.risk_level === "insufficient_evidence",
+    `${q67c?.risk_level}`
+  );
+
+  // 68. Email-only: new domain + brand name -> high; plain gmail -> insufficient with a note
+  const q68 = await quickScan("support@fresh-paypal-help.com");
+  const q68b = await quickScan("someone.random@gmail.com");
+  check(
+    "email-only quick checks",
+    q68?.risk_level === "high_risk" && q68.quick_check === true &&
+      q68.findings.concerning.some((c) => c.id.startsWith("brand_name_in_domain")) &&
+      q68.findings.concerning.some((c) => c.id.startsWith("new_domain")) &&
+      q68b?.risk_level === "insufficient_evidence" && q68b.findings.unverified.some((u) => u.id === "webmail_address") &&
+      q68b.checks_run.some((c) => /free personal email/.test(c)),
+    `${q68?.risk_level} ${q68b?.risk_level} ${JSON.stringify(q68b?.findings)}`
+  );
+
+  // 69. Phone-only: honest "can't verify", practical steps, insufficient_evidence
+  const q69 = await quickScan("+44 7700 900123");
+  check(
+    "phone-only quick check is honest and practical",
+    q69?.risk_level === "insufficient_evidence" && q69.quick_check === true &&
+      q69.findings.unverified.some((u) => u.id === "phone_unverifiable") &&
+      q69.guidance.do.some((d) => /search the number/i.test(d)) &&
+      q69.guidance.do.some((d) => /number you find yourself/i.test(d)) &&
+      q69.checks_run.some((c) => /can't look up/.test(c)) &&
+      q69.suggested_reply === undefined,
+    JSON.stringify(q69)
+  );
+  noJobWording("phone quick", q69!);
+  noJobWording("link quick", q67!);
+  const q69b = await quickScan("070 1234 5678");
+  check(
+    "personal/premium-rate number flagged softly",
+    q69b?.findings.concerning.some((c) => c.id === "phone_premium_or_personal") === true &&
+      q69b.risk_level === "insufficient_evidence",
+    `${q69b?.risk_level}`
+  );
+
+  // 70. Brand check doesn't flag the brands' own domains or ordinary words
+  const { brandImpersonation } = await import("../lib/brands");
+  check(
+    "brand check: real domains and lookalike-free names stay clean",
+    !brandImpersonation("paypal.com") && !brandImpersonation("www.royalmail.com") && !brandImpersonation("start-ups.com") &&
+      !brandImpersonation("appleby-builders.co.uk") && !brandImpersonation("gmail.com") &&
+      brandImpersonation("paypal.com.secure-login.net")?.kind === "name" &&
+      brandImpersonation("amaz0n.co")?.kind === "typo" && brandImpersonation("ups-tracking-fee.com")?.kind === "name",
+    "brand check mismatch"
+  );
+
   console.log(failures ? `\n${failures} failure(s)` : "\nAll acceptance checks passed");
   process.exit(failures ? 1 : 0);
 }

@@ -36,6 +36,12 @@ export default function SiteFooter() {
           Contact
         </Link>
         <Link
+          href="/partners"
+          className="text-accent-ink underline decoration-line underline-offset-2"
+        >
+          For organisations
+        </Link>
+        <Link
           href="/terms"
           className="text-accent-ink underline decoration-line underline-offset-2"
         >

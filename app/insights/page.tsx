@@ -4,9 +4,9 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
-  title: "Job scam insights — why hiring fraud is getting harder to spot",
+  title: "Scam guides — job offers, rentals, marketplaces, texts and more | ScamScan",
   description:
-    "Half a billion dollars in reported job-scam losses. Industry-standard advice: never pay to get paid, always verify independently. Figures from FTC, FBI, and LinkedIn.",
+    "How job, rental, marketplace, delivery-text, \u201cHi Mum\u201d, crypto-romance and invoice scams work, the warning signs, and what to do. Plus why hiring fraud is getting harder to spot.",
 };
 
 const STATS = [
@@ -60,6 +60,39 @@ const RULES = [
   {
     title: "Report without engaging",
     body: "On LinkedIn: More → Report (you can report without notifying the sender). Also file at IC3.gov and ReportFraud.ftc.gov if money or data was involved.",
+  },
+] as const;
+
+const OTHER_SCAMS = [
+  {
+    href: "/insights/rental-deposit-scam",
+    title: "Fake landlords & holding deposits",
+    body: "A deposit to “secure” a flat or house you haven’t been able to view.",
+  },
+  {
+    href: "/insights/marketplace-buyer-scam",
+    title: "Marketplace buyer scams",
+    body: "Overpayments, fake payment emails, “courier” fees and codes to “receive” money.",
+  },
+  {
+    href: "/insights/delivery-toll-text-scam",
+    title: "Parcel, toll & customs fee texts",
+    body: "A small fee to rebook a delivery or settle a toll — the real target is your card.",
+  },
+  {
+    href: "/insights/hi-mum-text-scam",
+    title: "“Hi Mum, this is my new number”",
+    body: "A relative on a new number with an urgent bill — and how to check it’s them.",
+  },
+  {
+    href: "/insights/crypto-romance-scam",
+    title: "Crypto romance & investment scams",
+    body: "An online contact, a trading platform with great returns, and fees to withdraw.",
+  },
+  {
+    href: "/insights/invoice-ceo-fraud",
+    title: "Invoice fraud & CEO fraud",
+    body: "Changed bank details, urgent payments from “the boss”, and gift card requests.",
   },
 ] as const;
 
@@ -254,6 +287,30 @@ export default function InsightsPage() {
                 Sender domains, Gmail &ldquo;HR&rdquo;, lookalike addresses, and verifying via the careers page.
               </p>
             </Link>
+          </div>
+        </section>
+
+        <section className="ss-rise ss-rise-delay-3 mt-14">
+          <h2 className="font-[family-name:var(--font-display)] text-xl font-medium tracking-tight text-ink sm:text-2xl">
+            Other scams
+          </h2>
+          <p className="mt-3 max-w-[36rem] text-[15px] leading-relaxed text-muted">
+            The same rule applies beyond hiring: verify through a channel you found yourself before
+            you pay, share a code, or click.
+          </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {OTHER_SCAMS.map((g) => (
+              <Link
+                key={g.href}
+                href={g.href}
+                className="group rounded-[var(--radius-card)] border border-line bg-surface/90 p-5 transition-colors hover:border-accent"
+              >
+                <h3 className="text-[15px] font-medium text-ink group-hover:text-accent-ink">
+                  {g.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{g.body}</p>
+              </Link>
+            ))}
           </div>
         </section>
 

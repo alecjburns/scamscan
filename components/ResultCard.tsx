@@ -1,9 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Finding, Report } from "@/lib/types";
+import { Finding, Report, Scenario } from "@/lib/types";
 import RiskBadge, { riskLabel } from "./RiskBadge";
 import ReportPanel from "./ReportPanel";
+
+const SCENARIO_LABEL: Record<Scenario, string | null> = {
+  job: "a job or recruiter approach",
+  rental: "a rental or landlord approach",
+  marketplace: "a marketplace buyer or seller",
+  delivery_toll: "a delivery, toll or fine text",
+  family_impersonation: "someone claiming to be family or a friend",
+  romance_investment: "an online contact or investment approach",
+  business_payment: "a business payment or invoice request",
+  other: null,
+};
+
+export type ScanContacts = { emails: string[]; links: string[]; phones?: string[] };
 
 const CONFIDENCE_COPY: Record<Report["confidence"], string> = {
   high: "Higher confidence — your extra details backed up the message-level signals.",
@@ -154,9 +167,12 @@ function GuidanceLists({ report }: { report: Report }) {
 export default function ResultCard({
   report,
   shareToken,
+  contacts,
 }: {
   report: Report;
   shareToken?: string;
+  /** Sender details from the scan, used to fill in the ready-to-send report. */
+  contacts?: ScanContacts;
 }) {
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const [feedbackNote, setFeedbackNote] = useState("");
@@ -240,7 +256,18 @@ export default function ResultCard({
       aria-label="Scan result"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <RiskBadge level={report.risk_level} />
+        <div>
+          <RiskBadge level={report.risk_level} />
+          {report.scenario && SCENARIO_LABEL[report.scenario] && (
+            <p className="mt-2 text-sm text-muted">
+              Looks like {SCENARIO_LABEL[report.scenario]}
+              {report.quick_check ? " · quick check of the details you pasted" : ""}
+            </p>
+          )}
+          {!report.scenario && report.quick_check && (
+            <p className="mt-2 text-sm text-muted">Quick check of the details you pasted</p>
+          )}
+        </div>
         <div className="flex shrink-0 gap-2">
           <button
             type="button"
@@ -320,7 +347,7 @@ export default function ResultCard({
 
       <GuidanceLists report={report} />
 
-      <ReportPanel report={report} />
+      <ReportPanel report={report} contacts={contacts} />
 
       <div className="mt-6 border-t border-line pt-4">
         {feedbackSent ? (

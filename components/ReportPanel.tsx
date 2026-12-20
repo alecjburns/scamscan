@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Report } from "@/lib/types";
+import { Report, Scenario } from "@/lib/types";
+import { track } from "@/lib/track";
+import type { ScanContacts } from "./ResultCard";
 
 type Region = "us" | "uk" | "ca" | "au" | "in" | "other";
 
@@ -43,12 +45,117 @@ const CHANNELS: Record<Region, Channel[]> = {
   ],
 };
 
+/** Extra official channels that fit a particular kind of scam, shown first. */
+const SCENARIO_CHANNELS: Partial<Record<Scenario, Partial<Record<Region, Channel[]>>>> = {
+  delivery_toll: {
+    uk: [{ name: "Forward the text to 7726", detail: "Free on UK networks — it goes to your mobile provider's spam team. Then delete it." }],
+    us: [{ name: "Forward the text to 7726 (SPAM)", detail: "Supported by major US carriers. Then delete it." }],
+  },
+  romance_investment: {
+    uk: [{ name: "FCA ScamSmart", href: "https://www.fca.org.uk/scamsmart", detail: "Check and report investment firms and platforms" }],
+    us: [{ name: "SEC tips and complaints", href: "https://www.sec.gov/tcr", detail: "Investment and crypto platform fraud" }],
+  },
+  business_payment: {
+    uk: [{ name: "Call your bank on 159", detail: "Stop Scams UK's number connects you to most UK banks — do it straight away if a payment went out" }],
+    us: [{ name: "Call your bank now", detail: "Ask them to recall the transfer, then report it at IC3.gov — speed matters most" }],
+  },
+};
+
 const PLATFORMS: Channel[] = [
   { name: "LinkedIn", detail: "On their profile or message: More → Report. They aren't told who reported them." },
   { name: "WhatsApp", detail: "Open the chat → tap their name → Report. You can block at the same time." },
   { name: "Telegram", detail: "Open their profile → ⋯ → Report, or forward details to @notoscam." },
   { name: "Email", detail: "Use your email app's “Report phishing” or “Report spam” option, then delete it." },
+  { name: "Text message", detail: "Forward it to 7726 (UK and US), then block the number and delete it." },
+  { name: "Marketplaces (Facebook, Vinted, eBay, Gumtree…)", detail: "Open the conversation or listing → Report. Keep all payment inside the platform." },
+  { name: "Dating and social apps", detail: "Open their profile → Report or Block. Apps act faster when several people report the same account." },
 ];
+
+const SCENARIO_WORDS: Record<Scenario, string> = {
+  job: "a job or recruiter approach",
+  rental: "a rental / landlord approach",
+  marketplace: "a marketplace buyer or seller",
+  delivery_toll: "a delivery, toll or fine text",
+  family_impersonation: "someone claiming to be family or a friend",
+  romance_investment: "an online contact or investment approach",
+  business_payment: "a business payment or invoice request",
+  other: "an unsolicited message",
+};
+
+/** Plain text a person can paste into a police, consumer-agency or platform
+ * report form. Links are shown with [.] so nobody taps them by accident. */
+export function buildReportText(report: Report, contacts?: ScanContacts): string {
+  const defang = (u: string) => u.replace(/\./g, "[.]").replace(/^http/i, "hxxp");
+  const uniq = (xs: string[] = []) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+  const emails = uniq(contacts?.emails);
+  const links = uniq(contacts?.links);
+  const lines = [
+    "I'd like to report a suspected scam approach.",
+    "",
+    `Date I received it: ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}`,
+    `What it was: ${SCENARIO_WORDS[report.scenario ?? "other"]}`,
+  ];
+  if (emails.length) lines.push(`Email address(es) used: ${emails.join(", ")}`);
+  if (links.length) lines.push(`Link(s) sent (made unclickable): ${links.map(defang).join(", ")}`);
+  const phones = uniq(contacts?.phones);
+  lines.push(
+    phones.length
+      ? `Phone number(s) used: ${phones.join(", ")}`
+      : "Phone number / account name used: [add if you have it]"
+  );
+  if (report.findings.concerning.length) {
+    lines.push("", "What made me suspicious:");
+    for (const f of report.findings.concerning.slice(0, 8)) lines.push(`- ${f.explanation}`);
+  }
+  lines.push(
+    "",
+    "Have I lost money or shared personal details? [say no, or add what, when, how much and how it was paid]",
+    "",
+    "I've kept the original messages and can provide screenshots."
+  );
+  return lines.join("\n");
+}
+
+function CopyReport({ report, contacts }: { report: Report; contacts?: ScanContacts }) {
+  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const text = buildReportText(report, contacts);
+  async function copy() {
+    track("report_copied");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setOpen(true);
+    }
+  }
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={copy}
+          className="min-h-10 rounded-[var(--radius-input)] border border-accent px-3 py-2 text-sm font-medium text-accent-ink transition-colors hover:bg-accent/5"
+        >
+          {copied ? "Report copied — paste it into the form" : "Copy a ready-to-send report"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="text-sm text-muted underline decoration-line underline-offset-2"
+        >
+          {open ? "Hide" : "Preview"}
+        </button>
+      </div>
+      {open && (
+        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-[var(--radius-input)] border border-line bg-surface p-3 text-[13px] leading-relaxed text-ink">
+          {text}
+        </pre>
+      )}
+    </div>
+  );
+}
 
 function guessRegion(): Region {
   if (typeof navigator === "undefined") return "us";
@@ -66,10 +173,20 @@ export function shouldShowReport(report: Report) {
   );
 }
 
-export default function ReportPanel({ report }: { report: Report }) {
+export default function ReportPanel({
+  report,
+  contacts,
+}: {
+  report: Report;
+  contacts?: ScanContacts;
+}) {
   const [region, setRegion] = useState<Region>(guessRegion);
   if (!shouldShowReport(report)) return null;
   const urgent = report.risk_level !== "some_concerns";
+  const channels = [
+    ...((report.scenario && SCENARIO_CHANNELS[report.scenario]?.[region]) || []),
+    ...CHANNELS[region],
+  ];
 
   return (
     <section className="mt-6 rounded-[var(--radius-input)] border border-line bg-bg px-3.5 py-3.5">
@@ -97,7 +214,7 @@ export default function ReportPanel({ report }: { report: Report }) {
         to &ldquo;recover&rdquo; lost money for a fee — that&rsquo;s a common second scam.
       </p>
       <ul className="mt-3 space-y-2">
-        {CHANNELS[region].map((c) => (
+        {channels.map((c) => (
           <li key={c.name} className="text-[15px] leading-relaxed text-ink">
             {c.href ? (
               <a
@@ -115,6 +232,7 @@ export default function ReportPanel({ report }: { report: Report }) {
           </li>
         ))}
       </ul>
+      <CopyReport report={report} contacts={contacts} />
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-accent-ink">Report it on the app they used</summary>
         <ul className="mt-2 space-y-1.5">

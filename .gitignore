@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Packaged browser extension
 scamscan-extension.zip
+
+# Built extension packages (extension/tools/build.py)
+extension/dist/

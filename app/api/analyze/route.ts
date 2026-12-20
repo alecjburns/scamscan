@@ -5,6 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { assess } from "@/lib/analyze";
 import { applyExtractedContacts, mergeContacts } from "@/lib/extract";
 import { CLASSIFIER_SYSTEM, parseSignals, sanitizeSignals } from "@/lib/prompt";
+import { detectQuickCheck } from "@/lib/quick";
 import { encodeShareToken } from "@/lib/share";
 import { Signals, UserInput } from "@/lib/types";
 import { bumpDurableScan, checkLimits, recordRejection, recordScan } from "@/lib/usage";
@@ -62,7 +63,7 @@ function sanitizeInput(raw: unknown): { input: UserInput; images: ScanImage[] } 
 
   const input: UserInput = { message };
   if (images.length) input.hasImage = true;
-  if (["linkedin", "email", "whatsapp", "other"].includes(r.contactSource as string))
+  if (["linkedin", "email", "whatsapp", "sms", "marketplace", "other"].includes(r.contactSource as string))
     input.contactSource = r.contactSource as UserInput["contactSource"];
   input.claimedCompany = str(r.claimedCompany);
   input.email = str(r.email);
@@ -95,7 +96,8 @@ function sanitizeInput(raw: unknown): { input: UserInput; images: ScanImage[] } 
  * rate limits apply; only extension origins get CORS headers. */
 function corsHeaders(req: NextRequest): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";
-  if (!/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return {};
+  // Chrome/Edge extension ids, and Firefox per-install UUIDs.
+  if (!/^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/.test(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -140,8 +142,17 @@ async function handleScan(req: NextRequest) {
     );
   }
 
-  let signals: Signals = { classifierFailed: true };
-  const classifierUsed = Boolean(process.env.ANTHROPIC_API_KEY);
+  // Quick check: a paste that is only links / email addresses / phone numbers
+  // (no sentence, no screenshots) gets lookups only — no classifier call.
+  // Deliberately after checkLimits, so it still counts against every limit.
+  const quick = images.length === 0 ? detectQuickCheck(enriched.message) : null;
+  if (quick) {
+    enriched = mergeContacts(enriched, quick.emails, quick.links);
+    if (quick.phones.length) enriched.phones = quick.phones;
+  }
+
+  let signals: Signals = quick ? { quickCheck: true } : { classifierFailed: true };
+  const classifierUsed = !quick && Boolean(process.env.ANTHROPIC_API_KEY);
   let classifierError: string | null = null;
 
   if (classifierUsed) {
@@ -239,6 +250,8 @@ async function handleScan(req: NextRequest) {
       confidence: report.confidence,
       linkedin: report.is_linkedin,
       source: enriched.contactSource ?? null,
+      scenario: report.scenario ?? null,
+      quickCheck: Boolean(quick),
       ipHash,
       image: images.length,
       classifierUsed,

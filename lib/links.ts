@@ -166,7 +166,7 @@ export async function inspectLinks(input: {
   if (shorteners.length)
     out.soft.push({
       id: "link_shortener",
-      explanation: `The link goes through a URL shortener (${list([...new Set(shorteners)])}), which hides the real destination. Legitimate recruiters rarely need one.`,
+      explanation: `The link goes through a URL shortener (${list([...new Set(shorteners)])}), which hides the real destination. Genuine senders rarely need one.`,
     });
   if (redirects.length)
     out.strong.push({

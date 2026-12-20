@@ -19,7 +19,11 @@ function normalizePath(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.startsWith("/") || raw.length > 200) return null;
   const path = raw.split(/[?#]/)[0];
   if (path.startsWith("/r/")) return "/r";
-  return KNOWN_PATHS.has(path) ? path : "/other";
+  if (KNOWN_PATHS.has(path)) return path;
+  // Any guide page, without trusting arbitrary input as a key.
+  if (/^\/insights\/[a-z0-9-]{1,60}$/.test(path)) return path;
+  if (path === "/embed" || path === "/partners") return path;
+  return "/other";
 }
 
 function referrerHost(raw: unknown): string | null {

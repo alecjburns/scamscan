@@ -11,13 +11,24 @@ import LinkedInCheck, {
 } from "./LinkedInCheck";
 import ResultCard from "./ResultCard";
 import { TapSelect } from "./fields";
+import { EXAMPLE } from "./exampleMessage";
+import { EXAMPLE_REPORT } from "./exampleReport";
+import { track } from "@/lib/track";
 
-const EXAMPLE = {
-  message:
-    "Hello! I'm a senior talent partner at Novatech Solutions. Your profile stood out and we'd love to offer you a remote Data Annotation role at $42/hr — no interview needed, you can start this week. To secure your spot, message me on WhatsApp at +1 (555) 013-4477 within 24 hours: https://bit.ly/novatech-start — or email anna@novatech-jobs.com.",
-  claimedCompany: "Novatech Solutions",
-  contactSource: "linkedin" as const,
-};
+/** Best guess at the channel from the paste itself, so nobody has to answer
+ * a question before scanning. The user's own pick always wins. */
+export function guessSource(text: string): ContactSource | "" {
+  const t = text.toLowerCase();
+  if (!t.trim()) return "";
+  if (/wa\.me\/|whatsapp|t\.me\/|telegram|signal\.me/.test(t)) return "whatsapp";
+  if (/linkedin|inmail|connection request/.test(t)) return "linkedin";
+  if (/marketplace|vinted|ebay|gumtree|craigslist|depop|etsy|offerup|facebook seller|your listing|your item/.test(t))
+    return "marketplace";
+  if (/^(from|subject|to|date):/m.test(t) || /\bdear (sir|madam|candidate|customer)\b/.test(t)) return "email";
+  if (t.length < 400 && /(parcel|package|delivery|redeliver|toll|customs|hi mum|hi dad|new number|txt stop)/.test(t))
+    return "sms";
+  return "";
+}
 
 const CHANNEL_META: Record<ContactSource, { title: string; hint: string }> = {
   linkedin: {
@@ -29,8 +40,16 @@ const CHANNEL_META: Record<ContactSource, { title: string; hint: string }> = {
     hint: "Sender address helps most. Links in the paste are picked up automatically.",
   },
   whatsapp: {
-    title: "About this WhatsApp / text",
+    title: "About this WhatsApp / chat",
     hint: "Don't tap links — paste the chat and we'll pick them up when we can.",
+  },
+  sms: {
+    title: "About this text message",
+    hint: "Don't tap the link — paste the text and we'll check the link for you.",
+  },
+  marketplace: {
+    title: "About this buyer or seller",
+    hint: "Paste their messages, including any payment or courier link — don't open it.",
   },
   other: {
     title: "A few more details",
@@ -116,6 +135,31 @@ function buildPayload(
   return payload;
 }
 
+/** Phone numbers written in the message (for the report text only). */
+function findPhones(text: string): string[] {
+  const found = text.match(/\+?\d[\d\s().-]{7,}\d/g) ?? [];
+  return [...new Set(found.map((p) => p.replace(/\s+/g, " ").trim()))]
+    .filter((p) => p.replace(/\D/g, "").length >= 8 && p.replace(/\D/g, "").length <= 15)
+    .slice(0, 3);
+}
+
+const SOURCE_LABEL: Record<ContactSource, string> = {
+  linkedin: "LinkedIn",
+  email: "email",
+  whatsapp: "WhatsApp / chat",
+  sms: "a text message",
+  marketplace: "a marketplace",
+  other: "other",
+};
+
+const RISK_SHORT: Record<Report["risk_level"], string> = {
+  insufficient_evidence: "Not enough to go on",
+  low_apparent_risk: "Low apparent risk",
+  some_concerns: "Some concerns",
+  high_risk: "High risk",
+  critical_risk: "Critical risk",
+};
+
 export default function ScanForm() {
   const [message, setMessage] = useState("");
   const [contactSource, setContactSource] = useState<ContactSource | "">("");
@@ -134,6 +178,12 @@ export default function ScanForm() {
   const [report, setReport] = useState<Report | null>(null);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [thinSubmission, setThinSubmission] = useState(false);
+  /** The instant pre-computed demo is showing (no scan was run). */
+  const [isExample, setIsExample] = useState(false);
+  /** Verdicts from earlier checks of this same conversation (follow-ups). */
+  const [history, setHistory] = useState<Report["risk_level"][]>([]);
+  const [reply, setReply] = useState("");
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
@@ -148,13 +198,41 @@ export default function ScanForm() {
     const parts = [qs.get("title"), qs.get("text"), qs.get("url")]
       .map((s) => s?.trim())
       .filter((s): s is string => Boolean(s));
-    if (parts.length === 0) return;
+    // Screenshots shared into the installed app: the service worker parks
+    // them in a cache and redirects here with ?shared=1.
+    const sharedImages = qs.has("shared");
+    if (sharedImages) void takeSharedImages();
+    if (parts.length === 0) {
+      if (sharedImages) window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     const sharedText = [...new Set(parts)].join("\n");
+    track("share_in");
     setMessage((prev) => prev || sharedText);
     setDeeper((d) => syncExtractedIntoDeeper(sharedText, d));
     window.history.replaceState(null, "", window.location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function takeSharedImages() {
+    if (!("caches" in window)) return;
+    if (!new URLSearchParams(window.location.search).get("text")) track("share_in");
+    try {
+      const cache = await caches.open("scamscan-share-inbox");
+      const files: File[] = [];
+      for (const k of await cache.keys()) {
+        const res = await cache.match(k);
+        if (res) {
+          const blob = await res.blob();
+          files.push(new File([blob], "shared", { type: blob.type || "image/jpeg" }));
+        }
+        await cache.delete(k);
+      }
+      if (files.length) await attachImages(files);
+    } catch {
+      /* nothing shared, or caches unavailable */
+    }
+  }
 
   async function attachImages(files: Array<File | null | undefined>) {
     setImageError(null);
@@ -173,6 +251,7 @@ export default function ScanForm() {
         setImageError(nextError);
         continue;
       }
+      track("attach_image", { once: true });
       const image = prepared;
       setImages((prev) => {
         if (prev.length >= MAX_IMAGES) {
@@ -221,20 +300,22 @@ export default function ScanForm() {
     return next;
   }
 
-  async function scan() {
-    if (!message.trim() && images.length === 0) {
-      setFormError("Paste the recruiter's message or attach a screenshot to continue.");
+  async function scan(opts: { messageOverride?: string; followUp?: boolean } = {}) {
+    const text = opts.messageOverride ?? message;
+    if (!text.trim() && images.length === 0) {
+      setFormError("Paste the message, or attach a screenshot, to continue.");
       messageRef.current?.focus();
       return;
     }
-    if (!contactSource) {
-      setFormError("Choose where they contacted you.");
-      return;
-    }
     setFormError(null);
+    track(opts.followUp ? "follow_up_scan" : "scan_clicked");
+    if (!opts.followUp) setHistory([]);
+    else if (report) setHistory((h) => [...h, report.risk_level]);
+    setIsExample(false);
 
+    const source = contactSource || guessSource(text);
     const payload: UserInput & { images?: Array<{ media_type: string; data: string }> } =
-      buildPayload(message, contactSource, claimedCompany, deeper, linkedin, leftPlatform, harmDone);
+      buildPayload(text, source, claimedCompany, deeper, linkedin, leftPlatform, harmDone);
     if (images.length)
       payload.images = images.map((i) => ({ media_type: "image/jpeg", data: i.b64 }));
     setLoading(true);
@@ -256,6 +337,7 @@ export default function ScanForm() {
         signal: AbortSignal.timeout(45_000),
       });
       if (res.status === 429) {
+        track("rate_limited");
         const data = await res.json().catch(() => null);
         setError(
           data?.error ?? "Too many scans from your connection — please wait a minute and try again."
@@ -271,6 +353,7 @@ export default function ScanForm() {
         resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
     } catch {
+      track("scan_error");
       setError(
         "Something went wrong on our side — we don't keep what you pasted. Please try again."
       );
@@ -288,17 +371,78 @@ export default function ScanForm() {
     });
   }
 
+  /** Shows a real, pre-computed result for the sample message instantly —
+   * no scan is run, so it costs nothing and needs no waiting. */
   function loadExample() {
+    track("example_opened");
     setMessage(EXAMPLE.message);
     setClaimedCompany(EXAMPLE.claimedCompany);
     setContactSource(EXAMPLE.contactSource);
     setDeeper(syncExtractedIntoDeeper(EXAMPLE.message, EMPTY_DEEPER));
     setImages([]);
     setImageError(null);
-    setReport(null);
     setError(null);
     setFormError(null);
-    requestAnimationFrame(() => messageRef.current?.focus());
+    setHistory([]);
+    setShareToken(null);
+    setThinSubmission(false);
+    setReport(EXAMPLE_REPORT);
+    setIsExample(true);
+    requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  async function pasteFromClipboard() {
+    track("paste_button");
+    setPasteNote(null);
+    try {
+      // Images first (a screenshot copied from a chat), then plain text.
+      if (navigator.clipboard && "read" in navigator.clipboard) {
+        const items = await navigator.clipboard.read();
+        const files: File[] = [];
+        let text = "";
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith("image/"));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            files.push(new File([blob], "pasted", { type: imgType }));
+          } else if (item.types.includes("text/plain")) {
+            text += await (await item.getType("text/plain")).text();
+          }
+        }
+        if (files.length) await attachImages(files);
+        if (text.trim()) applyPastedText(text);
+        if (files.length || text.trim()) return;
+      }
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) applyPastedText(text);
+      else setPasteNote("Your clipboard is empty — copy the message first.");
+    } catch {
+      setPasteNote("Your browser blocked clipboard access — tap in the box and paste instead.");
+      messageRef.current?.focus();
+    }
+  }
+
+  function applyPastedText(text: string) {
+    const next = message.trim() ? `${message.trim()}\n\n${text.trim()}` : text.trim();
+    setMessage(next);
+    setDeeper((d) => syncExtractedIntoDeeper(next, d));
+    track("start_typing", { once: true });
+    if (isExample) {
+      setIsExample(false);
+      setReport(null);
+    }
+  }
+
+  function addReplyAndRescan() {
+    const r = reply.trim();
+    if (!r) return;
+    const combined = `${message.trim()}\n\n--- Their next message ---\n${r}`;
+    setMessage(combined);
+    setDeeper((d) => syncExtractedIntoDeeper(combined, d));
+    setReply("");
+    scan({ messageOverride: combined, followUp: true });
   }
 
   function reset() {
@@ -315,6 +459,9 @@ export default function ScanForm() {
     setShareToken(null);
     setError(null);
     setFormError(null);
+    setIsExample(false);
+    setHistory([]);
+    setReply("");
     requestAnimationFrame(() => {
       messageRef.current?.focus();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -356,6 +503,7 @@ export default function ScanForm() {
       : report.risk_level === "insufficient_evidence" ||
         (report.confidence === "low" && thinSubmission));
 
+  const guessedSource = contactSource ? "" : guessSource(message);
   const channelMeta = contactSource ? CHANNEL_META[contactSource] : null;
 
   return (
@@ -381,7 +529,7 @@ export default function ScanForm() {
               onClick={loadExample}
               className="text-xs text-muted underline decoration-line underline-offset-2 transition-colors hover:text-accent-ink"
             >
-              Try an example
+              See an example result
             </button>
           </div>
           <textarea
@@ -394,6 +542,11 @@ export default function ScanForm() {
               setMessage(next);
               setDeeper((d) => syncExtractedIntoDeeper(next, d));
               if (formError) setFormError(null);
+              if (next.trim()) track("start_typing", { once: true });
+              if (isExample) {
+                setIsExample(false);
+                setReport(null);
+              }
             }}
             onPaste={(e) => {
               const items = Array.from(e.clipboardData.items).filter((i) =>
@@ -405,10 +558,17 @@ export default function ScanForm() {
               }
             }}
             rows={5}
-            placeholder="The full conversation works best — every message, in order. Or attach up to 3 screenshots below."
+            placeholder="Paste the message — the whole conversation works best. Or just a link, email address or phone number to check it."
             className="mt-1.5 w-full resize-y rounded-[var(--radius-input)] border border-line bg-bg px-3 py-2.5 text-base leading-relaxed text-ink placeholder:text-muted sm:text-[15px]"
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={pasteFromClipboard}
+              className="min-h-9 rounded-[var(--radius-pill)] border border-accent/40 bg-accent/5 px-3 py-1.5 text-xs font-medium text-accent-ink transition-colors hover:border-accent"
+            >
+              Paste from clipboard
+            </button>
             <input
               ref={fileRef}
               type="file"
@@ -453,10 +613,11 @@ export default function ScanForm() {
             )}
             <span className="text-xs text-muted">
               {images.length === 0
-                ? "or paste images straight into the box — a whole chat across a few screenshots is fine"
+                ? "up to 3 — a whole chat across a few screenshots is fine"
                 : `${images.length}/${MAX_IMAGES} attached`}
             </span>
           </div>
+          {pasteNote && <p className="mt-2 text-sm text-muted">{pasteNote}</p>}
           {imageError && (
             <p className="mt-2 text-sm text-[var(--r-high)]" role="alert">
               {imageError}
@@ -481,7 +642,11 @@ export default function ScanForm() {
         <div className="mt-5">
           <TapSelect
             label="Where did they contact you?"
-            required
+            hint={
+              guessedSource
+                ? `optional — looks like ${SOURCE_LABEL[guessedSource]}`
+                : "optional — helps us ask the right follow-ups"
+            }
             value={contactSource}
             onChange={(v) => {
               setContactSource(v);
@@ -490,7 +655,9 @@ export default function ScanForm() {
             options={[
               { value: "linkedin", label: "LinkedIn" },
               { value: "email", label: "Email" },
-              { value: "whatsapp", label: "WhatsApp / text" },
+              { value: "whatsapp", label: "WhatsApp / chat" },
+              { value: "sms", label: "Text / SMS" },
+              { value: "marketplace", label: "Marketplace" },
               { value: "other", label: "Other" },
             ]}
           />
@@ -556,16 +723,19 @@ export default function ScanForm() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={loading || (!message.trim() && images.length === 0)}
-          className="mt-5 w-full rounded-[var(--radius-input)] bg-accent px-4 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-50 sm:py-3"
-        >
-          {loading ? "Scanning\u2026" : "Scan this approach"}
-        </button>
+        <div className="sticky bottom-3 z-10 mt-5 sm:static">
+          <button
+            type="submit"
+            disabled={loading || (!message.trim() && images.length === 0)}
+            className="w-full rounded-[var(--radius-input)] bg-accent px-4 py-3.5 text-[15px] font-medium text-white shadow-[0_6px_20px_rgba(12,107,88,0.25)] transition-colors hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-60 sm:py-3 sm:shadow-none"
+          >
+            {loading ? "Scanning\u2026" : "Scan this message"}
+          </button>
+        </div>
 
         <p className="mt-4 text-xs leading-relaxed text-muted">
-          Message text and any screenshots go once to Anthropic (Claude). Nothing is stored.{" "}
+          Don&rsquo;t paste bank details, IDs or passwords. Your text goes once to Anthropic
+          (Claude) to be checked, and nothing is stored.{" "}
           <a href="/privacy" className="text-accent-ink underline decoration-line underline-offset-2">
             Privacy
           </a>
@@ -603,7 +773,7 @@ export default function ScanForm() {
           <p className="text-[15px] text-ink">{error}</p>
           <button
             type="button"
-            onClick={scan}
+            onClick={() => scan()}
             className="mt-3 min-h-10 rounded-[var(--radius-input)] border border-line px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent-ink"
           >
             Try again
@@ -613,7 +783,55 @@ export default function ScanForm() {
 
       {report && (
         <div ref={resultRef} tabIndex={-1} className="space-y-3 outline-none">
-          <ResultCard report={report} shareToken={shareToken ?? undefined} />
+          {isExample && (
+            <div className="rounded-[var(--radius-card)] border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-ink">
+              <span className="font-medium">Example result</span> for the sample message above.
+              Paste your own message to check it.
+            </div>
+          )}
+          {history.length > 0 && (
+            <p className="text-sm text-muted">
+              Earlier in this conversation:{" "}
+              {history.map((h) => RISK_SHORT[h]).join(" → ")} → now{" "}
+              <span className="font-medium text-ink">{RISK_SHORT[report.risk_level]}</span>
+            </p>
+          )}
+          <ResultCard
+            report={report}
+            shareToken={shareToken ?? undefined}
+            contacts={{
+              emails: [deeper.email, ...extracted.emails].filter(Boolean) as string[],
+              links: [deeper.applicationLink, ...extracted.links].filter(Boolean) as string[],
+              phones: findPhones(message),
+            }}
+          />
+          {!isExample && (
+            <div className="rounded-[var(--radius-card)] border border-line bg-surface px-4 py-4">
+              <label htmlFor="followup" className="text-sm font-medium text-ink">
+                Did they reply? Add their next message and check again
+              </label>
+              <p className="mt-1 text-sm text-muted">
+                Scams often change tack after the first message. We&rsquo;ll check the whole
+                conversation together.
+              </p>
+              <textarea
+                id="followup"
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                rows={3}
+                placeholder="Paste their reply"
+                className="mt-2 w-full resize-y rounded-[var(--radius-input)] border border-line bg-bg px-3 py-2.5 text-base leading-relaxed text-ink placeholder:text-muted sm:text-[15px]"
+              />
+              <button
+                type="button"
+                onClick={addReplyAndRescan}
+                disabled={!reply.trim() || loading}
+                className="mt-2 min-h-10 rounded-[var(--radius-input)] border border-accent px-4 py-2 text-sm font-medium text-accent-ink transition-colors hover:bg-accent/5 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Re-check with their reply
+              </button>
+            </div>
+          )}
           {showChecklist && (
             <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface px-4 py-4">
               <p className="text-sm font-medium text-ink">
