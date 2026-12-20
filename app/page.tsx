@@ -2,7 +2,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import ScanForm from "@/components/ScanForm";
 import ScanCounter from "@/components/ScanCounter";
-import InstallPrompt from "@/components/InstallPrompt";
+import RegisterServiceWorker from "@/components/RegisterServiceWorker";
 
 export default function Home() {
   return (
@@ -38,7 +38,7 @@ export default function Home() {
         <ScanForm />
       </div>
 
-      <InstallPrompt />
+      <RegisterServiceWorker />
 
       <div className="ss-rise ss-rise-delay-2">
         <SiteFooter />
