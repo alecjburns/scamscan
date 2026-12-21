@@ -296,8 +296,12 @@ export default function ScanForm() {
   function syncExtractedIntoDeeper(nextMessage: string, current: DeeperState): DeeperState {
     const found = extractContactsFromMessage(nextMessage);
     const next = { ...current };
-    if (!next.applicationLink.trim() && found.links[0]) next.applicationLink = found.links[0];
-    if (!next.email.trim() && found.emails[0]) next.email = found.emails[0];
+    // Fill empty fields, and keep following a value we filled earlier while the
+    // user is still typing it (otherwise "https://r" sticks as the link).
+    const grows = (cur: string, f?: string) => Boolean(f && cur && f !== cur && f.startsWith(cur));
+    const link = next.applicationLink.trim(), email = next.email.trim();
+    if (found.links[0] && (!link || grows(link, found.links[0]))) next.applicationLink = found.links[0];
+    if (found.emails[0] && (!email || grows(email, found.emails[0]))) next.email = found.emails[0];
     return next;
   }
 
