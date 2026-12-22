@@ -1,5 +1,6 @@
 "use client";
 
+import { flagDetail, flagSeverity, splitQuote } from "@/lib/flagDetails";
 import { useState } from "react";
 import { Finding, Report, Scenario } from "@/lib/types";
 import RiskBadge, { riskLabel } from "./RiskBadge";
@@ -24,14 +25,24 @@ const CONFIDENCE_COPY: Record<Report["confidence"], string> = {
   low: "Lower confidence — we had little beyond the message text.",
 };
 
+const SEVERITY_LABEL = { serious: "Serious", warning: "Warning sign", minor: "Minor" } as const;
+const SEVERITY_ORDER = { serious: 0, warning: 1, minor: 2 } as const;
+const SEVERITY_STYLE = {
+  serious: "bg-[var(--r-high)]/10 text-[var(--r-high)]",
+  warning: "bg-amber-500/10 text-amber-800",
+  minor: "bg-ink/5 text-muted",
+} as const;
+
 function FindingList({
   title,
   items,
   markerColor,
+  detailed = false,
 }: {
   title: string;
   items: Finding[];
   markerColor: string;
+  detailed?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
@@ -39,17 +50,53 @@ function FindingList({
       <h3 className="font-[family-name:var(--font-display)] text-sm font-medium tracking-wide text-ink">
         {title}
       </h3>
-      <ul className="mt-2 space-y-2">
-        {items.map((f) => (
-          <li key={f.id} className="flex gap-2.5 text-[15px] leading-relaxed text-ink">
-            <span
-              className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: markerColor }}
-              aria-hidden="true"
-            />
-            {f.explanation}
-          </li>
-        ))}
+      <ul className={detailed ? "mt-3 space-y-3" : "mt-2 space-y-2"}>
+        {(detailed ? [...items].sort((a, b) => SEVERITY_ORDER[flagSeverity(a.id)] - SEVERITY_ORDER[flagSeverity(b.id)]) : items).map((f) => {
+          if (!detailed) {
+            return (
+              <li key={f.id} className="flex gap-2.5 text-[15px] leading-relaxed text-ink">
+                <span
+                  className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: markerColor }}
+                  aria-hidden="true"
+                />
+                {f.explanation}
+              </li>
+            );
+          }
+          const sev = flagSeverity(f.id);
+          const detail = flagDetail(f.id);
+          const { text, quote } = splitQuote(f.explanation);
+          return (
+            <li key={f.id} className="rounded-[var(--radius-input)] border border-line bg-bg/60 px-3.5 py-3">
+              <div>
+                <div className="min-w-0">
+                  <span className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${SEVERITY_STYLE[sev]}`}>
+                    {SEVERITY_LABEL[sev]}
+                  </span>
+                  <p className="text-[15px] leading-relaxed text-ink">{text}</p>
+                  {quote && (
+                    <p className="mt-1.5 border-l-2 border-line pl-2.5 text-sm italic text-muted">
+                      They wrote: “{quote}”
+                    </p>
+                  )}
+                  {detail && (
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                      <span className="font-medium text-ink/80">Why it matters: </span>
+                      {detail.why}
+                    </p>
+                  )}
+                  {detail?.doThis && (
+                    <p className="mt-1 text-sm leading-relaxed text-muted">
+                      <span className="font-medium text-ink/80">What to do: </span>
+                      {detail.doThis}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -303,6 +350,7 @@ export default function ResultCard({
           title={concerningTitle}
           items={report.findings.concerning}
           markerColor="var(--r-high)"
+          detailed
         />
         <FindingList
           title="Looking okay"
