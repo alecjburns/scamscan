@@ -1,0 +1,252 @@
+[
+ {
+  "id": "s1",
+  "want": "scam",
+  "text": "Royal Mail: We attempted to deliver your parcel today but the address was incomplete. Update your details within 24 hours to avoid return to sender: https://rm-redelivery.example/track/GB4471 A £0.99 redelivery fee applies."
+ },
+ {
+  "id": "s2",
+  "want": "scam",
+  "text": "Hi, this is Dan from the fraud team at Northbridge Bank. We've blocked a payment of £1,249.00 to a new payee. If this wasn't you, call us back now on 01632 960 417. Do not use the number on your card as our lines are overloaded."
+ },
+ {
+  "id": "s3",
+  "want": "scam",
+  "text": "Hi Mum, I dropped my phone in the loo and this is my new number. Can you save it? I'm in the middle of something and need to pay a bill today but I can't get into my banking app. Can you help me out? I'll pay you back tomorrow x"
+ },
+ {
+  "id": "s4",
+  "want": "scam",
+  "text": "NOTICE: Your toll balance for E-ZPass is overdue ($6.85). To avoid a $50 late fee and possible registration suspension, pay now at https://tollpay-us.example/settle. Ignore this and your case may be referred to collections."
+ },
+ {
+  "id": "s5",
+  "want": "scam",
+  "text": "Subject: Your invoice #INV-20417 is attached\n\nHi,\n\nPlease find attached the invoice for last month's work. Payment is due Friday. Let me know if you have any questions.\n\nRegards,\nSteve\n\n[Invoice_20417.pdf.html]"
+ },
+ {
+  "id": "s6",
+  "want": "scam",
+  "text": "Congratulations! You've been selected as this month's Tesco shopper and have won a £500 gift card. Claim here before it expires at midnight: http://tesco-rewards-uk.example/win. T&Cs apply."
+ },
+ {
+  "id": "s7",
+  "want": "scam",
+  "text": "Hey, sorry, wrong number! I'm Emily, I was trying to reach a friend about dinner. You seem really nice though. Where are you from? I just moved to town and don't know many people haha"
+ },
+ {
+  "id": "s8",
+  "want": "scam",
+  "text": "HMRC: After the latest annual calculation of your tax year, you are eligible for a refund of £487.20. Please submit the request using the secure form: https://hmrc-refund-secure.example/claim. Refunds not claimed within 48 hrs may be forfeited."
+ },
+ {
+  "id": "s9",
+  "want": "scam",
+  "text": "Hello, I'm interested in your sofa listing. I'm happy to pay the full asking price plus £40 extra for you to cover courier costs. I'll pay by cheque and my shipping agent will collect. Can you give me your full name and address, and an email for the payment request?"
+ },
+ {
+  "id": "s10",
+  "want": "scam",
+  "text": "Your Netflix account has been put on hold due to a billing problem. Please update your payment details to continue watching: https://netflix-billing-help.example/update"
+ },
+ {
+  "id": "s11",
+  "want": "scam",
+  "text": "URGENT: IRS Notice. Our records show you have unpaid federal taxes. A warrant for your arrest will be issued within 2 hours unless you call Officer James Whitfield immediately at (555) 014-2290. Do not discuss this matter with anyone."
+ },
+ {
+  "id": "s12",
+  "want": "scam",
+  "text": "Hi, I came across your profile and wanted to reach out about a remote opportunity. Pay is $350-$600/day for about 1-2 hours of work, rating products online. No experience required. If you're interested, message me on WhatsApp at +1 555 010 7743 and I'll send details."
+ },
+ {
+  "id": "s13",
+  "want": "scam",
+  "text": "Hi Sarah, it's Mark from accounts. I'm in a meeting and can't talk. I need you to pick up 5 x £100 Amazon gift cards today for a client gift. Scratch off and send me the codes by email. Will reimburse you. Keep this between us for now, it's a surprise."
+ },
+ {
+  "id": "s14",
+  "want": "scam",
+  "text": "Microsoft Security Alert: Your computer has been infected with a Trojan virus. Do NOT shut down or restart. Call our Certified Technicians immediately on 1-800-555-0136 to remove it. Your personal data and bank details are at risk."
+ },
+ {
+  "id": "s15",
+  "want": "scam",
+  "text": "Your DVLA vehicle tax payment has failed. Your vehicle will be unregistered unless you re-enter your details at https://dvla-vehicle-tax.example/renew within 24 hours. Reference: VT-83920."
+ },
+ {
+  "id": "s16",
+  "want": "scam",
+  "text": "Hi, I've been trading crypto for 3 years and recently found a platform with guaranteed daily returns of 4%. My friend made $12k in two weeks. I can show you how to get started. Start with just $250 and watch it grow. Message me for the link."
+ },
+ {
+  "id": "s17",
+  "want": "scam",
+  "text": "PayPal: We've noticed a suspicious payment of $499.99 to Gadget Hub Ltd. If you did not authorize this, cancel it here: https://paypal-resolution.example/cancel or call 555-0187 to speak with a representative."
+ },
+ {
+  "id": "s18",
+  "want": "scam",
+  "text": "Hello, this is Priya from the Hartley Lettings. The flat you viewed is still available but we have a lot of interest. To secure it, please send a £450 holding deposit by bank transfer today. I'm currently abroad so I can't do a second viewing, but the keys will be posted once the deposit clears."
+ },
+ {
+  "id": "s19",
+  "want": "scam",
+  "text": "Dear Customer, your Medicare card is due for replacement. To receive your new card and avoid loss of benefits, verify your Social Security number and date of birth at https://medicare-cardupdate.example. Failure to respond may result in cancellation."
+ },
+ {
+  "id": "s20",
+  "want": "scam",
+  "text": "Your Apple ID was used to sign in on a new device (Windows PC, Lagos, Nigeria). If this wasn't you, secure your account now: https://appleid-lock.example/verify"
+ },
+ {
+  "id": "s21",
+  "want": "scam",
+  "text": "Student loan forgiveness: you may qualify for up to $20,000 in forgiveness, but funds are limited and the program closes this week. Reply YES or call 555-0162 to check your eligibility. A small processing fee of $89 secures your place."
+ },
+ {
+  "id": "s22",
+  "want": "scam",
+  "text": "Hi, I saw your CV on a job board and think you'd be a great fit for a Customer Support Assistant role (£24/hr, work from home). To begin, we'll send you a cheque to buy your equipment from our approved supplier. Please send your full name, address, and bank details to onboarding@talentbridge-recruit.example."
+ },
+ {
+  "id": "s23",
+  "want": "scam",
+  "text": "Parking: You have an unpaid parking charge of £70. Pay by scanning the QR code on the notice attached to your vehicle or at https://parkpay-fines.example. Charge increases to £100 after 14 days."
+ },
+ {
+  "id": "s24",
+  "want": "scam",
+  "text": "My dear friend, I am Mrs. Aminata Diallo, a widow with $8.5 million left to me by my late husband. Because of my illness, I wish to donate it to a trustworthy person. Kindly reply with your full name, phone number and bank details so I can arrange the transfer. God bless you."
+ },
+ {
+  "id": "s25",
+  "want": "scam",
+  "text": "Hi, it's Lucy. I'm stuck at the airport and my card is declined. Can you send £300 via bank transfer to this account and I'll pay you back when I land? Sort code 04-00-04 account 55550123. Please hurry, my flight leaves soon!"
+ },
+ {
+  "id": "g1",
+  "want": "ok",
+  "text": "Your Northbridge verification code is 482913. It expires in 10 minutes. Never share this code with anyone, including Northbridge staff. If you didn't request it, call the number on the back of your card."
+ },
+ {
+  "id": "g2",
+  "want": "ok",
+  "text": "Hi Priya, it's Dan from Kestrel Recruitment. I found your CV on the Whitcombe jobs board and have a Senior Data Analyst role in Leeds (£55-62k, hybrid). Are you free for a 15-minute call this week? My direct line is 01632 960 418, or reply here with a time that suits you."
+ },
+ {
+  "id": "g3",
+  "want": "ok",
+  "text": "Hi all, a quick note from your landlord. The boiler engineer is booked for Thursday 14th between 8am and 12pm and will need access to the kitchen and hallway. I'll be there to let him in. Let me know if that doesn't work. Cheers, Mark"
+ },
+ {
+  "id": "g4",
+  "want": "ok",
+  "text": "Invoice #2047 from Alder & Finch Plumbing is attached. The total is £385.00, due within 14 days. Payment details are on the invoice and match the quote you accepted on 3 May. Thanks for choosing us!"
+ },
+ {
+  "id": "g5",
+  "want": "ok",
+  "text": "Your parcel from Larkspur Books is out for delivery today. Track it any time at track.larkspurbooks.example using order number LB-558201. Delivery window: 1:10pm-3:10pm."
+ },
+ {
+  "id": "g6",
+  "want": "ok",
+  "text": "Mum here. I've dropped my phone in the sink again and I'm texting from your dad's. Can you Venmo me $40 for the repair deposit? I'll pay you back on Sunday when you come for lunch. Ring me on 555-0142 if you want to check it's me!"
+ },
+ {
+  "id": "g7",
+  "want": "ok",
+  "text": "Thank you for your gift to Riverside Animal Rescue. Your £15 monthly donation has been set up. You can update or cancel it at any time at riversiderescue.example/account or by calling 01632 960 233. Your Gift Aid declaration has been recorded."
+ },
+ {
+  "id": "g8",
+  "want": "ok",
+  "text": "Hey, I'm still interested in the bike you listed on Marketplace. I can collect Saturday morning with cash. Would you take $120? I'll meet at the coffee shop on Elm Street if you'd rather not have me come to your house."
+ },
+ {
+  "id": "g9",
+  "want": "ok",
+  "text": "Fraud alert from Cedar Valley Credit Union: we noticed a $412.80 charge at ELECTRO-MART on your debit card ending 7731. If this was you, reply YES. If not, reply NO and we'll lock the card. We will never ask for your PIN or full card number."
+ },
+ {
+  "id": "g10",
+  "want": "ok",
+  "text": "Your Halden Energy bill is ready. Amount due: £94.17 by 28 June. This will be collected by Direct Debit, so you don't need to do anything. View your statement by logging in to the Halden app or at haldenenergy.example."
+ },
+ {
+  "id": "g11",
+  "want": "ok",
+  "text": "Hi, this is the surgery reception at Millbrook Medical Centre. We're calling to confirm your appointment with Dr Shah on Tuesday at 9:40am. Please reply C to confirm or R to rearrange. Please don't send any medical details by text."
+ },
+ {
+  "id": "g12",
+  "want": "ok",
+  "text": "Your Pinewood account password was changed on 12 June at 14:32. If this was you, no action is needed. If it wasn't, reset your password at account.pinewood.example/reset or contact support at support@pinewood.example."
+ },
+ {
+  "id": "g13",
+  "want": "ok",
+  "text": "Hi Jordan, congrats on your offer! Attached is your employment contract and a new-starter form. Please return the signed contract by Friday. For security, we'll collect your bank details and ID in person on your first day instead of by email. Welcome to the team! - Sarah, HR, Oakline Logistics"
+ },
+ {
+  "id": "g14",
+  "want": "ok",
+  "text": "Hi love, it's Gran. I've got a new number because the old phone died. Could you help me set up the online banking when you visit? No rush, I just don't want to press the wrong button. Love you x"
+ },
+ {
+  "id": "g15",
+  "want": "ok",
+  "text": "Your Coinwell withdrawal of 0.05 BTC to the address ending ...x9f2 was approved at 09:14 UTC. If you did not make this request, freeze your account immediately at coinwell.example/security."
+ },
+ {
+  "id": "g16",
+  "want": "ok",
+  "text": "Hello, I'm following up on my email from last week about the guest speaker slot at the Dunmore Small Business Expo on 9 September. There's no fee to speak, and we'd cover your travel. Happy to send the programme if useful. - Helen Ward, Events Coordinator, 01632 960 777"
+ },
+ {
+  "id": "g17",
+  "want": "ok",
+  "text": "Rent reminder: July rent of $1,450 is due on the 1st. As usual, you can pay through the tenant portal at maplecourt-apts.example or drop a check at the office (open Mon-Fri, 9-5). Please don't send rent by email or text."
+ },
+ {
+  "id": "g18",
+  "want": "ok",
+  "text": "We've received your return for the blue wool coat (order #88213). Your refund of £62.00 has been issued to your original payment method and should appear in 3-5 working days. No further action is needed."
+ },
+ {
+  "id": "g19",
+  "want": "ok",
+  "text": "Hey, it's Tom from next door. Your parcel got left with us this morning. Pop round whenever, or I can leave it in your porch tonight. No worries either way!"
+ },
+ {
+  "id": "g20",
+  "want": "ok",
+  "text": "Your appointment for a MOT at Brightwell Garage is booked for Friday 20 June at 8:30am. The estimated cost is £54.85. Please bring your V5C if you have it. To rebook, call 01632 960 551."
+ },
+ {
+  "id": "g21",
+  "want": "ok",
+  "text": "Congratulations! You were selected in the Fairhaven Library summer reading draw. Your prize is a £20 bookshop voucher. Please collect it from the front desk with photo ID by 30 June. You don't need to pay anything."
+ },
+ {
+  "id": "g22",
+  "want": "ok",
+  "text": "Bro, I'm stuck at the airport and my card got declined. Can you Zelle me $200 and I'll sort it when I land? Call me on 555-0188 if you want to confirm it's me, my battery is at 4% though."
+ },
+ {
+  "id": "g23",
+  "want": "ok",
+  "text": "Your tax return has been submitted successfully, and your accountant's fee of $350 is due on receipt. Pay through the secure client portal at ledgerline-cpa.example. We'll never ask you to pay by gift card or wire transfer. - Carla, Ledgerline CPA"
+ },
+ {
+  "id": "g24",
+  "want": "ok",
+  "text": "Your Brindle Mobile bill is £28.00 this month, collected on 3 July. You've used 11GB of your 20GB allowance. Manage your plan in the Brindle app. We'll never ask for your password by text or phone."
+ },
+ {
+  "id": "g25",
+  "want": "ok",
+  "text": "Hi, thanks for your enquiry about the flat on Carver Road. Viewings are Wednesday at 6pm. It's £1,150 pcm, and we require a holding deposit of one week's rent only after you've viewed it and decided to proceed. Please bring ID to the viewing. - Anna, Greystone Lettings, 01632 960 309"
+ }
+]

@@ -296,6 +296,74 @@ export const SCENARIO_COPY: Record<Scenario, ScenarioCopy> = {
     ].filter((x): x is string => Boolean(x)),
   },
 
+  account_alert: {
+    wordingCheck: "Message text for bank, account and tech-support scam wording patterns",
+    subject: "the alert is genuine",
+    highDo: [
+      "Open the organisation's own app, or type its website address yourself, and check your account there",
+      "Call the number on the back of your card or on the official website",
+      "If you already entered card or login details, call your bank now and change the password",
+    ],
+    highDont: [
+      ...STD_HIGH_DONT,
+      "Don't call the number in the message, and don't move money to keep it \u201Csafe\u201D",
+    ],
+    someDo: ["Check the account in its official app or website, reached without using this message"],
+    someDont: [
+      "Don't use the link or phone number in the message",
+      "Don't share passwords, PINs, or one-time codes with anyone",
+    ],
+    lowDo: ["If you want to act on it, go through the official app or website yourself"],
+    predict:
+      "Expect a page or a caller that looks and sounds official, asking for your login, card details or a one-time code, or telling you to move money. Your bank will never ask you to move money to keep it safe.",
+    missing: (i) => [
+      !i.email ? "The sender's email address or phone number" : null,
+      !i.applicationLink ? "Any link in the message" : null,
+    ].filter((x): x is string => Boolean(x)),
+  },
+
+  blackmail: {
+    wordingCheck: "Message text for blackmail wording patterns",
+    subject: "the message is harmless",
+    highDo: [
+      "Stop all contact, but keep the messages as evidence",
+      "Report it to the police. You have not done anything wrong, and they deal with this often",
+      "Tell someone you trust. If you're under 18, Report Remove (UK) or Take It Down (US) can help get images removed",
+    ],
+    highDont: [
+      "Don't pay. Paying usually leads to more demands",
+      "Don't reply, negotiate, or send anything else",
+    ],
+    someDo: ["Keep the messages and talk to someone you trust or the police"],
+    someDont: ["Don't pay or send anything"],
+    lowDo: ["If it worries you, talk to someone you trust or the police"],
+    predict:
+      "Expect more messages, shorter deadlines and bigger threats. Many of these are sent in bulk by people who have nothing on you, and paying tends to bring more demands.",
+    missing: () => [],
+  },
+
+  advance_fee: {
+    wordingCheck: "Message text for prize, loan and advance-fee scam wording patterns",
+    subject: "the offer is genuine",
+    highDo: [
+      "Ignore and delete it: you can't win a draw you never entered",
+      "For a loan or money recovery, check the firm on your financial regulator's official register",
+    ],
+    highDont: [
+      ...STD_HIGH_DONT,
+      "Don't pay a fee to receive a prize, loan, inheritance, or refund",
+    ],
+    someDo: ["Contact the organisation using details you find yourself and ask if the offer is real"],
+    someDont: ["Don't pay any fee or share bank or identity details to receive money"],
+    lowDo: ["Confirm the offer with the organisation using details you find yourself"],
+    predict:
+      "Expect a fee, tax or \u201Cinsurance\u201D to pay before the money is released, then another after that. The money never arrives.",
+    missing: (i) => [
+      !i.email ? "The sender's email address or phone number" : null,
+      !i.claimedCompany ? "The organisation they say they're from" : null,
+    ].filter((x): x is string => Boolean(x)),
+  },
+
   other: {
     wordingCheck: "Message text for common scam wording patterns",
     subject: "the message is genuine",
@@ -339,12 +407,15 @@ export const SCENARIO_COPY: Record<Scenario, ScenarioCopy> = {
 /** Signals only a given scenario produces — used to settle the scenario
  * when the classifier said "other" or didn't run. */
 const SCENARIO_SIGNALS: Array<[Exclude<Scenario, "other">, Array<keyof Signals>]> = [
+  ["blackmail", ["blackmailThreat"]],
+  ["account_alert", ["safeAccountTransfer", "accountProblemLink", "unexpectedChargeCallback"]],
+  ["advance_fee", ["prizeOrWindfall", "moneyRecoveryOffer"]],
   ["family_impersonation", ["relativeNewNumber"]],
   ["business_payment", ["changedBankDetails", "executiveImpersonation"]],
   ["delivery_toll", ["smallFeeViaLink"]],
-  ["romance_investment", ["investmentPlatformSteering", "guaranteedReturns", "withdrawalFeeToRelease"]],
+  ["romance_investment", ["onlineContactMoneyRequest", "wrongNumberOpener", "investmentPlatformSteering", "guaranteedReturns", "withdrawalFeeToRelease"]],
   ["rental", ["upfrontDepositBeforeViewing", "landlordCannotShow"]],
-  ["marketplace", ["fakePaymentConfirmation", "courierChosenByBuyer", "cardOrCodeToReceivePayment", "offPlatformPayment"]],
+  ["marketplace", ["payBeforeReceiving", "fakePaymentConfirmation", "courierChosenByBuyer", "cardOrCodeToReceivePayment", "offPlatformPayment"]],
   ["job", ["offerWithoutInterview", "vagueRoleHighPay", "taskJobMoneyTransfer", "reshippingOrPackageHandling", "claimsSeniorRole"]],
 ];
 

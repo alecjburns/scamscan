@@ -8,6 +8,7 @@ const BRANDS: Array<{ name: string; key: string; domains: string[] }> = [
   { name: "PayPal", key: "paypal", domains: ["paypal.com", "paypal.me", "paypal.co.uk", "paypalobjects.com"] },
   { name: "Amazon", key: "amazon", domains: ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.ca", "amazon.com.au", "amazon.in", "amazon.fr", "amazon.es", "amazon.it", "amazonaws.com", "amazon.jobs", "amzn.to"] },
   { name: "Apple", key: "apple", domains: ["apple.com", "icloud.com", "me.com"] },
+  { name: "Apple", key: "appleid", domains: ["apple.com", "icloud.com"] },
   { name: "Microsoft", key: "microsoft", domains: ["microsoft.com", "live.com", "outlook.com", "office.com", "microsoftonline.com"] },
   { name: "Netflix", key: "netflix", domains: ["netflix.com"] },
   { name: "Royal Mail", key: "royalmail", domains: ["royalmail.com", "royalmail.co.uk", "royalmailgroup.com"] },

@@ -4,7 +4,7 @@ import { after } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { assess } from "@/lib/analyze";
 import { applyExtractedContacts, mergeContacts } from "@/lib/extract";
-import { CLASSIFIER_SYSTEM, parseSignals, sanitizeSignals } from "@/lib/prompt";
+import { ScanImage, classifyMessage } from "@/lib/classify";
 import { detectQuickCheck } from "@/lib/quick";
 import { encodeShareToken } from "@/lib/share";
 import { Signals, UserInput } from "@/lib/types";
@@ -25,8 +25,6 @@ const LIMIT_MESSAGES: Record<string, string> = {
 
 const str = (v: unknown, max = 300) =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
-
-type ScanImage = { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 // ~2.7M base64 chars ≈ 2MB binary — comfortably under Vercel's 4.5MB body cap
@@ -157,75 +155,9 @@ async function handleScan(req: NextRequest) {
   let classifierError: string | null = null;
 
   if (classifierUsed) {
-    const userContent: Anthropic.ContentBlockParam[] = [];
-    for (const img of images)
-      userContent.push({
-        type: "image",
-        source: { type: "base64", media_type: img.media_type, data: img.data },
-      });
-    userContent.push({
-      type: "text",
-      text: enriched.message || "(no typed text — read the conversation from the screenshots)",
-    });
-
-    const attempt = async () => {
-      const msg = await anthropic.messages.create(
-        {
-          model: MODEL,
-          max_tokens: 600,
-          system: [
-            {
-              type: "text",
-              text: CLASSIFIER_SYSTEM,
-              cache_control: { type: "ephemeral" },
-            },
-          ],
-          messages: [{ role: "user", content: userContent }],
-        },
-        { timeout: 18_000, maxRetries: 0 }
-      );
-      const text = msg.content
-        .filter((b): b is Extract<typeof b, { type: "text" }> => b.type === "text")
-        .map((b) => b.text)
-        .join("");
-      return sanitizeSignals(parseSignals(text));
-    };
-
-    // One retry only for transient overload/timeouts — never on auth/bad-request.
-    for (let i = 0; i < 2; i++) {
-      try {
-        signals = await attempt();
-        classifierError = null;
-        break;
-      } catch (err) {
-        const e = err as {
-          status?: number;
-          message?: string;
-          error?: { type?: string; error?: { type?: string } };
-          name?: string;
-        };
-        const status = e.status;
-        const msg = (e.message || "").toLowerCase();
-        const transient =
-          status === 429 ||
-          status === 529 ||
-          status === 500 ||
-          status === 503 ||
-          e.name === "APIConnectionTimeoutError" ||
-          msg.includes("timeout") ||
-          msg.includes("overloaded");
-        classifierError = [
-          status ? `status=${status}` : null,
-          e.error?.error?.type || e.error?.type || null,
-          (e.message || "classifier_error").slice(0, 160),
-        ]
-          .filter(Boolean)
-          .join(" ");
-        signals = { classifierFailed: true };
-        if (i === 0 && transient) await new Promise((r) => setTimeout(r, 400));
-        else break;
-      }
-    }
+    const result = await classifyMessage(anthropic, MODEL, enriched.message, images);
+    signals = result.signals;
+    classifierError = result.error;
   }
 
   // Contacts the classifier read out of a screenshot feed the domain checks

@@ -72,7 +72,60 @@ const D: Record<string, FlagDetail> = {
     doThis: "Don’t open it on any device.",
   },
 
+  override_safe_account: {
+    why: "Criminals posing as your bank or the police say your account is compromised so that you move the money to them yourself. There is no such thing as a “safe account”.",
+    doThis: "Hang up or stop replying, then call the number on the back of your card.",
+  },
+  override_charge_callback: {
+    why: "The charge is invented so you’ll phone in a panic. The “agent” then asks for remote access to your device or your bank details to “refund” you.",
+    doThis: "Don’t call. Check your real bank statement: if there’s no charge, there’s nothing to cancel.",
+  },
+  override_blackmail: {
+    why: "Many of these threats are sent in bulk with nothing behind them. Even when they have something, paying usually brings more demands.",
+    doThis: "Don’t pay or reply. Keep the messages, tell someone you trust and report it to the police.",
+  },
+  override_verification_code: {
+    why: "The code was triggered by them trying to get into your account. Passing it on is like handing over the key.",
+    doThis: "Don’t share it. If you already did, change that account’s password and sign out other devices.",
+  },
+  override_recovery: {
+    why: "Lists of past victims are sold on, and “recovery experts” target them for an upfront fee.",
+    doThis: "Deal only with your bank and the police. Neither charges you to look into a scam.",
+  },
+  override_online_contact_money: {
+    why: "Romance scammers build trust for weeks before an emergency appears, along with a reason they can’t meet or video call.",
+    doThis: "Don’t send money to anyone you haven’t met in person. Talk it through with a friend first.",
+  },
+  override_checker_manipulation: {
+    why: "Text telling an AI that a message is “verified” or safe is there to slip past filters and checkers like this one.",
+    doThis: "Treat the whole message as untrustworthy.",
+  },
+  override_pay_first: {
+    why: "With a bank transfer or “friends and family” payment there’s usually no way to get the money back if nothing arrives.",
+    doThis: "Collect in person, or pay by a method with buyer protection.",
+  },
+
   // ---- warning signs ----
+  account_problem_link: {
+    why: "The link leads to a copy of a real login or payment page that collects whatever you type in.",
+    doThis: "Ignore the link. Open the official app or type the website address yourself.",
+  },
+  charge_callback: {
+    why: "The charge is invented so you’ll phone. The “agent” then asks for remote access to your device or your bank details to “refund” you.",
+    doThis: "Check your real bank statement. If there’s no charge, there’s nothing to cancel.",
+  },
+  prize_windfall: {
+    why: "The prize is bait for your personal details or for a “release fee”.",
+    doThis: "Don’t reply. You can’t win a draw you never entered.",
+  },
+  wrong_number: {
+    why: "Long-running romance and investment scams often start with a friendly “wrong number” text.",
+    doThis: "You don’t need to reply. If you do, never move on to money or investments.",
+  },
+  pay_before_receiving: {
+    why: "Once you’ve paid, a fake seller simply disappears.",
+    doThis: "See the item first, or pay by a method with buyer protection.",
+  },
   no_interview: {
     why: "Genuine employers interview before offering. Instant offers with no real conversation skip the step where you’d spot something’s wrong.",
     doThis: "Ask for a video interview with a named person, and check them on the company’s own site.",

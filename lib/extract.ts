@@ -9,6 +9,12 @@ const EMAIL_RE =
 const URL_RE =
   /\b(?:https?:\/\/|www\.)[^\s<>"'{}|\\^`[\]]+/gi;
 
+// Links written without a scheme: "gov-rebate-claims.com/start", "is.gd/x8Tq2".
+// Limited to endings seen in real links, and lowercase only, so abbreviations,
+// file names and missing spaces ("today.Please") aren't mistaken for domains.
+const BARE_URL_RE =
+  /(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|info|biz|co|uk|us|eu|io|app|dev|me|ly|gd|gy|cc|ru|cn|de|fr|xyz|top|shop|store|online|site|club|vip|live|life|click|link|support|help|services|page|website|space|fun|icu|cyou|buzz|win|work|pro|cloud|digital|finance|money|cash|bond|sbs|cfd|today|world|center|email)(?![\w-]|\.[a-z])(?:\/[^\s<>"'{}|\\^`[\]]*)?/g;
+
 function cleanUrl(raw: string): string {
   let u = raw.replace(/[),.;:!?'"]+$/g, "");
   if (u.toLowerCase().startsWith("www.")) u = `https://${u}`;
@@ -24,7 +30,14 @@ export function extractContactsFromMessage(message: string): {
     5
   );
   const links = [
-    ...new Set((message.match(URL_RE) ?? []).map(cleanUrl).filter(Boolean)),
+    ...new Set(
+      [
+        ...(message.match(URL_RE) ?? []),
+        ...(message.replace(URL_RE, " ").replace(EMAIL_RE, " ").match(BARE_URL_RE) ?? []).map((u) => `https://${u}`),
+      ]
+        .map(cleanUrl)
+        .filter(Boolean)
+    ),
   ].slice(0, 5);
   return { emails, links };
 }

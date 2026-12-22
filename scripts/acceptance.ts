@@ -1068,6 +1068,51 @@ async function main() {
     "brand check mismatch"
   );
 
+  // 71. Account, blackmail and advance-fee scams get their own verdicts and advice
+  const text = "Some message text long enough to be analysed by the checker.";
+  const r71 = await assess({ message: text }, { scenario: "account_alert", safeAccountTransfer: true });
+  check("safe-account transfer -> critical, no reply suggested", r71.risk_level === "critical_risk" && !r71.suggested_reply, r71.risk_level);
+  const r71b = await assess({ message: text }, { scenario: "other", blackmailThreat: true, cryptoDeposit: true });
+  check(
+    "blackmail -> critical, own category, don't-pay advice, no reply",
+    r71b.risk_level === "critical_risk" && r71b.scenario === "blackmail" && !r71b.suggested_reply &&
+      r71b.guidance.dont.some((d) => /Don't pay/.test(d)),
+    JSON.stringify(r71b.guidance)
+  );
+  for (const [key, want] of [
+    ["verificationCodeRequest", "critical_risk"], ["moneyRecoveryOffer", "high_risk"],
+    ["onlineContactMoneyRequest", "high_risk"], ["checkerManipulation", "high_risk"],
+    ["accountProblemLink", "some_concerns"], ["wrongNumberOpener", "some_concerns"],
+  ] as const) {
+    const r = await assess({ message: text }, { scenario: "other", [key]: true });
+    check(`${key} alone -> ${want}`, r.risk_level === want, r.risk_level);
+  }
+
+  // 72. Stacked evidence
+  const r72 = await assess({ message: text }, { unexpectedChargeCallback: true, urgencyOrSecrecy: true });
+  check("unexpected charge + urgent callback -> high", r72.risk_level === "high_risk", r72.risk_level);
+  const r72b = await assess({ message: text }, { platformSwitchPressure: true, vagueRoleHighPay: true, genericMassMessage: true });
+  check("one strong + two wording signs -> high", r72b.risk_level === "high_risk", r72b.risk_level);
+  const r72c = await assess(
+    { message: text, applicationLink: "https://billing-update.example/x" },
+    { scenario: "account_alert", accountProblemLink: true, companyNamed: "Streamflix" }
+  );
+  check("account link on an unrelated domain -> high", r72c.risk_level === "high_risk", r72c.risk_level);
+
+  // 73. Links written without https:// are found; ordinary text isn't
+  const { extractContactsFromMessage } = await import("../lib/extract");
+  const linksIn = (m: string) => extractContactsFromMessage(m).links.join(" ");
+  check(
+    "bare links extracted, abbreviations and file names ignored",
+    linksIn("Pay at gov-claims.com/start. Or is.gd/x8T") === "https://gov-claims.com/start https://is.gd/x8T" &&
+      linksIn("Finish today.Please see report.pdf, e.g. node.js or bob@acme.com") === "",
+    linksIn("Finish today.Please see report.pdf, e.g. node.js or bob@acme.com")
+  );
+
+  // 74. A malformed classifier reply keeps its signals
+  const r74 = sanitizeSignals(parseSignals('{\n"scenario": "account_alert",\n"safeAccountTransfer": true,\n"evidence": {\n"safeAccountTransfer": "a "safe" account"\n}\n}'));
+  check("unescaped quote in evidence doesn't lose the scan", r74.safeAccountTransfer === true && r74.scenario === "account_alert", JSON.stringify(r74));
+
   console.log(failures ? `\n${failures} failure(s)` : "\nAll acceptance checks passed");
   process.exit(failures ? 1 : 0);
 }

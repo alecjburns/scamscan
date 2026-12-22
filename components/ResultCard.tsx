@@ -14,6 +14,9 @@ const SCENARIO_LABEL: Record<Scenario, string | null> = {
   family_impersonation: "someone claiming to be family or a friend",
   romance_investment: "an online contact or investment approach",
   business_payment: "a business payment or invoice request",
+  account_alert: "a bank, account or tech-support alert",
+  blackmail: "a blackmail threat",
+  advance_fee: "a prize, loan or money-recovery offer",
   other: null,
 };
 

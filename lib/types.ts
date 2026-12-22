@@ -4,7 +4,8 @@ export type ContactSource = "linkedin"|"email"|"whatsapp"|"sms"|"marketplace"|"o
 /** What kind of approach this is — set by the classifier (never by the user). */
 export type Scenario =
   | "job" | "rental" | "marketplace" | "delivery_toll" | "family_impersonation"
-  | "romance_investment" | "business_payment" | "other";
+  | "romance_investment" | "business_payment"
+  | "account_alert" | "blackmail" | "advance_fee" | "other";
 export type Finding = { id: string; explanation: string };
 export type ActionGuidance = {
   do: string[];
@@ -62,6 +63,14 @@ export type Signals = {
   investmentPlatformSteering?: boolean; guaranteedReturns?: boolean; withdrawalFeeToRelease?: boolean;
   // Business payment
   changedBankDetails?: boolean; executiveImpersonation?: boolean; giftCardPurchase?: boolean;
+  // Bank / account / subscription impersonation
+  safeAccountTransfer?: boolean; accountProblemLink?: boolean; unexpectedChargeCallback?: boolean;
+  verificationCodeRequest?: boolean;
+  // Blackmail, prizes, "recovery", strangers and upfront private sales
+  blackmailThreat?: boolean; prizeOrWindfall?: boolean; moneyRecoveryOffer?: boolean;
+  onlineContactMoneyRequest?: boolean; wrongNumberOpener?: boolean; payBeforeReceiving?: boolean;
+  /** The message contains text addressed to an AI or automated checker. */
+  checkerManipulation?: boolean;
   /** Kind of approach, as classified (sanitised to the Scenario enum). */
   scenario?: Scenario;
   /** Company the sender says they represent, as written in the message (not verified). */

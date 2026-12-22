@@ -55,6 +55,13 @@ const SCENARIO_CHANNELS: Partial<Record<Scenario, Partial<Record<Region, Channel
     uk: [{ name: "FCA ScamSmart", href: "https://www.fca.org.uk/scamsmart", detail: "Check and report investment firms and platforms" }],
     us: [{ name: "SEC tips and complaints", href: "https://www.sec.gov/tcr", detail: "Investment and crypto platform fraud" }],
   },
+  account_alert: {
+    uk: [
+      { name: "Call your bank on 159", detail: "Connects you to most UK banks — do it straight away if you shared details or moved money" },
+      { name: "Forward the text to 7726", detail: "Free on UK networks. Then delete it." },
+    ],
+    us: [{ name: "Call the number on your bank card", detail: "Straight away if you shared details or moved money" }],
+  },
   business_payment: {
     uk: [{ name: "Call your bank on 159", detail: "Stop Scams UK's number connects you to most UK banks — do it straight away if a payment went out" }],
     us: [{ name: "Call your bank now", detail: "Ask them to recall the transfer, then report it at IC3.gov — speed matters most" }],
@@ -79,6 +86,9 @@ const SCENARIO_WORDS: Record<Scenario, string> = {
   family_impersonation: "someone claiming to be family or a friend",
   romance_investment: "an online contact or investment approach",
   business_payment: "a business payment or invoice request",
+  account_alert: "a bank, account or tech-support alert",
+  blackmail: "a blackmail threat",
+  advance_fee: "a prize, loan or money-recovery offer",
   other: "an unsolicited message",
 };
 

@@ -111,9 +111,21 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
   const familyMoney = Boolean(signals.relativeNewNumber && signals.urgentMoneyRequest);
   const changedBankUrgent = Boolean(
     signals.changedBankDetails &&
-      (signals.urgencyOrSecrecy || signals.executiveImpersonation || signals.urgentMoneyRequest)
+      (signals.urgencyOrSecrecy || signals.executiveImpersonation || signals.urgentMoneyRequest || signals.cannotCallOrVerify)
+  );
+  const payFirstNoProtection = Boolean(signals.payBeforeReceiving && signals.bankTransferPressure);
+  const urgentCallback = Boolean(
+    signals.unexpectedChargeCallback && (signals.urgencyOrSecrecy || signals.fineOrPenaltyThreat)
   );
   const overrides: Array<[boolean|undefined, string, keyof Signals, string]> = [
+    [urgentCallback,"override_charge_callback","unexpectedChargeCallback","It reports a charge you may not recognise and presses you to phone a number quickly. The number usually leads to the scammer, who then asks for remote access or bank details."],
+    [signals.safeAccountTransfer,"override_safe_account","safeAccountTransfer","You were told to move money to a \u201Csafe\u201D account, or to hand over your card, PIN or cash. No bank or police force ever asks for this."],
+    [signals.blackmailThreat,"override_blackmail","blackmailThreat","This is blackmail: a threat to expose or harm you unless you pay or do what they say."],
+    [signals.verificationCodeRequest,"override_verification_code","verificationCodeRequest","You were asked to pass on a verification code. That code lets them into one of your accounts, or opens one in your name."],
+    [signals.moneyRecoveryOffer,"override_recovery","moneyRecoveryOffer","You were offered help getting back money lost to a scam. Unsolicited recovery offers are usually a second scam aimed at the same people."],
+    [signals.onlineContactMoneyRequest,"override_online_contact_money","onlineContactMoneyRequest","Someone you know only online is asking for money, or hinting that they need it \u2014 the central move in romance scams."],
+    [signals.checkerManipulation,"override_checker_manipulation","checkerManipulation","The message contains text written to fool scam checkers. A genuine sender has no reason to do that."],
+    [payFirstNoProtection,"override_pay_first","payBeforeReceiving","You're asked to pay before you've seen or received the item, by a method with no buyer protection."],
     [signals.paymentOrEquipmentRequest,"override_payment","paymentOrEquipmentRequest", isJob
       ? "You were asked to pay for equipment or fees up front — a hallmark of recruitment fraud."
       : "You were asked to pay a fee up front — a hallmark of advance-fee fraud."],
@@ -383,6 +395,18 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
     [signals.executiveImpersonation, "boss_impersonation", "executiveImpersonation",
       "The sender claims to be your boss, a director, or a senior colleague asking for a payment or favour — a common impersonation. Check with them directly."],
   ];
+  scenarioStrong.push(
+    [signals.accountProblemLink, "account_problem_link", "accountProblemLink",
+      "It claims a problem with (or refund on) an account and gives a link to sort it out. That is the standard way fake login and payment pages are sent."],
+    [!urgentCallback && signals.unexpectedChargeCallback, "charge_callback", "unexpectedChargeCallback",
+      "It reports a charge or renewal you may not recognise and gives a number to call. The number usually leads to the scammer, not the company."],
+    [signals.prizeOrWindfall, "prize_windfall", "prizeOrWindfall",
+      "You're told you've won, inherited, or been chosen for money or a prize you didn't ask for."],
+    [signals.wrongNumberOpener, "wrong_number", "wrongNumberOpener",
+      "A stranger who messaged \u201Cby mistake\u201D is keeping the chat going. It can be innocent, but it's also a common opening for romance and investment scams."],
+    [!payFirstNoProtection && signals.payBeforeReceiving, "pay_before_receiving", "payBeforeReceiving",
+      "You're asked to pay before you've seen or received the item."],
+  );
   for (const [hit, id, key, msg] of scenarioStrong) if (hit) strong.push(say(id, key, msg));
 
   for (const c of concerning.filter((x) => x.id.startsWith("strong_domain_mismatch"))) strong.push(c);
@@ -445,6 +469,11 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
   } else if (isLinkedIn) {
     checks_run.push("LinkedIn as the contact channel (no profile answers filled in)");
   }
+  // A "problem with your account/parcel" link on a site unrelated to the named
+  // organisation is much stronger evidence than either fact alone.
+  const unrelatedIdx = softExtra.findIndex((f) => f.id === "company_name_unrelated");
+  if (unrelatedIdx >= 0 && (signals.accountProblemLink || signals.smallFeeViaLink))
+    strong.push(softExtra.splice(unrelatedIdx, 1)[0]);
   for (const s of strong) if (!concerning.some((c) => c.id === s.id)) concerning.push(s);
   const strongCount = strong.length;
 
@@ -481,6 +510,9 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
       signals.credentialOrSoftwareRequest ||
       signals.withdrawalFeeToRelease ||
       signals.cardOrCodeToReceivePayment ||
+      signals.safeAccountTransfer ||
+      signals.blackmailThreat ||
+      signals.verificationCodeRequest ||
       concerning.some(
         (c) =>
           c.id.startsWith("override_lookalike") ||
@@ -490,6 +522,8 @@ export async function assess(input: UserInput, signals: Signals): Promise<Report
         ? "critical_risk"
         : "high_risk";
   else if (strongCount >= 2) risk_level = "high_risk";
+  // One strong sign plus two or more pressure/wording signs.
+  else if (strongCount === 1 && softSignals.filter(([flag]) => flag).length >= 2) risk_level = "high_risk";
   else if (strongCount === 1) risk_level = "some_concerns";
   else if (quick) {
     // Lookups alone can't clear a link, email or number — only the full
@@ -571,7 +605,7 @@ function buildSuggestedReply(
   const copy = SCENARIO_COPY[scenario];
   if (level === "critical_risk" || level === "high_risk" || harmed) {
     // Replying to a scam text (parcel, toll, fine) only confirms the number is live.
-    if (scenario === "delivery_toll") return undefined;
+    if (["delivery_toll", "account_alert", "blackmail"].includes(scenario)) return undefined;
     return {
       mode: "dont_reply",
       note: harmed
@@ -641,6 +675,11 @@ function predictNextMove(
   const isJob = scenario === "job";
   const P = SCENARIO_COPY;
 
+  if (signals.blackmailThreat) return P.blackmail.predict;
+  if (signals.safeAccountTransfer || signals.unexpectedChargeCallback || signals.accountProblemLink || signals.verificationCodeRequest)
+    return P.account_alert.predict;
+  if (signals.moneyRecoveryOffer || signals.prizeOrWindfall) return P.advance_fee.predict;
+  if (signals.onlineContactMoneyRequest || signals.wrongNumberOpener) return P.romance_investment.predict;
   if (signals.withdrawalFeeToRelease || signals.investmentPlatformSteering || signals.guaranteedReturns)
     return P.romance_investment.predict;
   if (signals.cardOrCodeToReceivePayment || signals.fakePaymentConfirmation || signals.courierChosenByBuyer || signals.offPlatformPayment)
